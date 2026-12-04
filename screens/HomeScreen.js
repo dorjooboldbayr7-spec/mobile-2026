@@ -6,9 +6,12 @@ import * as ImagePicker from 'expo-image-picker';
 import Logo from '../components/Logo';
 import GameCard, { FeaturedCard } from '../components/GameCard';
 import LiveScreen from './LiveScreen';
+import GameScreen from './GameScreen';
+import HighlightsScreen from './HighlightsScreen';
 import * as api from '../api';
 import { fbSetFavorite, fbUploadAvatar } from '../fb';
-import { SPORTS, fetchGames } from '../liveSports';
+import { SPORTS, fetchGames, fetchHighlights, fetchClip, hasTeam } from '../liveSports';
+import ClipCard from '../components/ClipCard';
 import { colors } from '../theme';
 
 const TABS = [
@@ -19,9 +22,23 @@ const TABS = [
   ['profile', 'Profile', 'person'],
 ];
 
-export default function HomeScreen({ user, highlights = [], onLogout }) {
+export default function HomeScreen({ user, prefs, onLogout, onEditPrefs }) {
+  // Durtai sport, bag (onboarding-oos)
+  const favSports = prefs && prefs.sports && prefs.sports.length ? prefs.sports : SPORTS.filter((x) => x.key !== 'all').map((x) => x.key);
+  const favTeams = (prefs && prefs.teams) || [];
+  const teamKeys = new Set(favTeams.map((t) => t.key));
+  const favKey = favSports.join(',');
+  const keyOf = (k) => (k === 'foryou' ? favSports : k);
+  const chipList = [
+    { key: 'foryou', label: 'For You', icon: 'star' },
+    ...SPORTS.filter((x) => favSports.includes(x.key)),
+    { key: 'all', label: 'All sports', icon: 'apps' },
+    ...SPORTS.filter((x) => x.key !== 'all' && !favSports.includes(x.key)),
+  ];
+
   const [tab, setTab] = useState('home');
-  const [sp, setSp] = useState('all');
+  const [sp, setSp] = useState('foryou');
+  const [mine, setMine] = useState([]); // durtai sportuudiin togloom (story-d)
   const [games, setGames] = useState([]);
   const [gLoading, setGLoading] = useState(true);
   const [gErr, setGErr] = useState('');
@@ -29,6 +46,9 @@ export default function HomeScreen({ user, highlights = [], onLogout }) {
   const [me, setMe] = useState(user || null);
   const [favs, setFavs] = useState([]);
   const [err, setErr] = useState('');
+  const [game, setGame] = useState(null); // neesen togloom
+  const [hl, setHl] = useState([]); // Top Highlights video
+  const [hlOn, setHlOn] = useState(null); // { id, state }
   const seq = useRef(0);
 
   // 401 bol token hugatsaa duussan => garna
@@ -54,14 +74,33 @@ export default function HomeScreen({ user, highlights = [], onLogout }) {
     loadMe();
   }, [loadMe]);
 
+  // Top Highlights: ESPN-iin shine video (8)
+  useEffect(() => {
+    fetchHighlights(favSports).then((r) => setHl(r.slice(0, 8))).catch(() => {});
+    // eslint-disable-next-line
+  }, [favKey]);
+
+  const playHl = async (it) => {
+    setHlOn({ id: it.id, state: 'loading' });
+    try {
+      const c = await fetchClip(it.id);
+      if (!c.mp4) throw new Error('no mp4');
+      setHlOn((a) => (a && a.id === it.id ? { id: it.id, state: { mp4: c.mp4 } } : a));
+    } catch (e) {
+      setHlOn((a) => (a && a.id === it.id ? { id: it.id, state: 'error' } : a));
+    }
+  };
+
   // Buh sportiin live (ESPN), 20 sec tutam shinechlegdene
   const loadGames = useCallback(async (key, quiet) => {
+    // key: 'foryou' bol durtai sportuud
     const my = ++seq.current;
     if (!quiet) setGLoading(true);
     try {
-      const g = await fetchGames(key);
+      const g = await fetchGames(keyOf(key));
       if (my !== seq.current) return;
       setGames(g);
+      if (key === 'foryou') setMine(g);
       setGErr('');
     } catch (e) {
       if (my === seq.current) setGErr(e.message || 'Aldaa garlaa');
@@ -70,17 +109,19 @@ export default function HomeScreen({ user, highlights = [], onLogout }) {
       setGLoading(false);
       setRefreshing(false);
     }
-  }, []);
+    // eslint-disable-next-line
+  }, [favKey]);
 
   useEffect(() => {
-    if (tab !== 'home') return;
+    if (tab !== 'home' || game) return;
     loadGames(sp, false);
     const t = setInterval(() => loadGames(sp, true), 20000);
     return () => {
       seq.current++;
       clearInterval(t);
     };
-  }, [sp, tab, loadGames]);
+    // eslint-disable-next-line
+  }, [sp, tab, game, loadGames, favKey]);
 
   const toggle = async (id) => {
     if (user && user.guest) {
@@ -123,10 +164,38 @@ export default function HomeScreen({ user, highlights = [], onLogout }) {
     );
 
   // ---------- Home tab ----------
-  const live = games.filter((g) => g.state === 'in');
-  const upcoming = games.filter((g) => g.state === 'pre');
-  const feat = live[0] || upcoming[0];
-  const list = live.length ? live.slice(1) : upcoming.slice(1, 9);
+  const isFav = (g) => teamKeys.size > 0 && hasTeam(g, teamKeys);
+  const favGames = games.filter(isFav);
+  const rest = games.filter((g) => !isFav(g));
+  const liveAll = games.filter((g) => g.state === 'in');
+  const feat = favGames.find((g) => g.state === 'in') || rest.find((g) => g.state === 'in') || favGames[0] || rest.find((g) => g.state === 'pre');
+  const yours = favGames.filter((g) => g !== feat);
+  const liveRest = rest.filter((g) => g.state === 'in' && g !== feat);
+  const upcoming = rest.filter((g) => g.state === 'pre' && g !== feat).slice(0, 8);
+
+  // Story: durtai bag + odoogiin togloom
+  const stories = favTeams.map((t) => {
+    const g = mine.find((x) => x.path === t.path && (x.home.teamId === t.id || x.away.teamId === t.id));
+    return { t, g };
+  });
+
+  const Section = ({ title, dot, list, more }) =>
+    list.length === 0 ? null : (
+      <>
+        <View style={s.secHead}>
+          {dot && <View style={s.secDot} />}
+          <Text style={s.h2}>{title}</Text>
+          {more && (
+            <TouchableOpacity style={{ marginLeft: 'auto' }} onPress={() => setTab('live')}>
+              <Text style={s.seeAll}>See all</Text>
+            </TouchableOpacity>
+          )}
+        </View>
+        {list.map((g) => (
+          <GameCard key={g.id} g={g} starred={favs.includes(g.id)} onStar={() => toggle(g.id)} onPress={() => setGame(g)} />
+        ))}
+      </>
+    );
 
   const homeTab = (
     <ScrollView
@@ -142,15 +211,41 @@ export default function HomeScreen({ user, highlights = [], onLogout }) {
       </View>
 
       <Text style={s.hi}>Hi, {first}</Text>
-      <Text style={s.sub}>{live.length ? live.length + ' games live right now' : 'Live sports. Anytime. Anywhere.'}</Text>
+      <Text style={s.sub}>{liveAll.length ? liveAll.length + ' games live right now' : 'Live sports. Anytime. Anywhere.'}</Text>
+
+      {/* Tany baguud (NBA app-iin story shig) */}
+      {stories.length > 0 && (
+        <ScrollView horizontal showsHorizontalScrollIndicator={false} style={{ marginHorizontal: -20, marginBottom: 14 }} contentContainerStyle={{ paddingHorizontal: 20, gap: 14 }}>
+          {stories.map(({ t, g }) => {
+            const isLive = g && g.state === 'in';
+            return (
+              <TouchableOpacity key={t.key} style={s.story} onPress={() => g && setGame(g)} activeOpacity={g ? 0.8 : 1}>
+                <View style={[s.ring, { borderColor: isLive ? '#FF4D6A' : g ? colors.primary : colors.border }]}>
+                  {t.logo ? <Image source={{ uri: t.logo }} style={s.storyLogo} /> : <Text style={{ color: '#fff' }}>{t.abbr}</Text>}
+                </View>
+                {isLive ? (
+                  <View style={s.liveTag}><Text style={s.liveTagT}>LIVE</Text></View>
+                ) : g ? (
+                  <View style={[s.liveTag, { backgroundColor: colors.primary }]}><Text style={s.liveTagT}>{g.state === 'post' ? 'FINAL' : 'TODAY'}</Text></View>
+                ) : null}
+                <Text style={s.storyT} numberOfLines={1}>{t.abbr || t.name}</Text>
+              </TouchableOpacity>
+            );
+          })}
+          <TouchableOpacity style={s.story} onPress={onEditPrefs}>
+            <View style={[s.ring, { borderColor: colors.border, borderStyle: 'dashed' }]}><Ionicons name="add" size={28} color={colors.muted} /></View>
+            <Text style={s.storyT}>Edit</Text>
+          </TouchableOpacity>
+        </ScrollView>
+      )}
 
       <ScrollView horizontal showsHorizontalScrollIndicator={false} style={{ marginHorizontal: -20 }} contentContainerStyle={s.chips}>
-        {SPORTS.map((x) => {
+        {chipList.map((x) => {
           const on = sp === x.key;
           return (
             <TouchableOpacity key={x.key} onPress={() => setSp(x.key)} style={[s.chip, on && s.chipOn]}>
               <Ionicons name={x.icon} size={14} color={on ? '#fff' : colors.muted} />
-              <Text style={[s.chipT, on && { color: '#fff', fontWeight: '700' }]}>{x.key === 'all' ? 'For You' : x.label}</Text>
+              <Text style={[s.chipT, on && { color: '#fff', fontWeight: '700' }]}>{x.label}</Text>
             </TouchableOpacity>
           );
         })}
@@ -163,36 +258,28 @@ export default function HomeScreen({ user, highlights = [], onLogout }) {
       ) : (
         <>
           {feat ? (
-            <FeaturedCard g={feat} starred={favs.includes(feat.id)} onStar={() => toggle(feat.id)} />
+            <FeaturedCard g={feat} starred={favs.includes(feat.id)} onStar={() => toggle(feat.id)} onPress={() => setGame(feat)} />
           ) : (
             <Text style={s.none}>Ene sportoor odoo togloom alga.</Text>
           )}
 
-          {list.length > 0 && (
-            <View style={s.secHead}>
-              {live.length > 0 && <View style={s.secDot} />}
-              <Text style={s.h2}>{live.length ? 'Live now' : 'Upcoming'}</Text>
-              <TouchableOpacity style={{ marginLeft: 'auto' }} onPress={() => setTab('live')}>
-                <Text style={s.seeAll}>See all</Text>
-              </TouchableOpacity>
-            </View>
-          )}
-          {list.map((g) => (
-            <GameCard key={g.id} g={g} starred={favs.includes(g.id)} onStar={() => toggle(g.id)} />
-          ))}
+          <Section title="Your teams" list={yours} />
+          <Section title="Live now" dot list={liveRest} more />
+          {liveRest.length === 0 && <Section title="Upcoming" list={upcoming} more />}
 
-          {highlights.length > 0 && (
+          {hl.length > 0 && (
             <>
-              <Text style={[s.h2, { marginTop: 18, marginBottom: 10 }]}>Top Highlights</Text>
-              {highlights.map((h) => (
-                <View key={h.id} style={s.hl}>
-                  <View style={[s.thumb, { backgroundColor: h.c }]}><Ionicons name="play" size={20} color="#fff" /></View>
-                  <View style={{ flex: 1, marginLeft: 12 }}>
-                    <Text style={s.hlT}>{h.t}</Text>
-                    <Text style={{ color: colors.muted, fontSize: 12, marginTop: 2 }}>{h.m} · {h.d}</Text>
-                  </View>
-                </View>
-              ))}
+              <View style={s.secHead}>
+                <Text style={s.h2}>Top Highlights</Text>
+                <TouchableOpacity style={{ marginLeft: 'auto' }} onPress={() => setTab('highlights')}>
+                  <Text style={s.seeAll}>See all</Text>
+                </TouchableOpacity>
+              </View>
+              <ScrollView horizontal showsHorizontalScrollIndicator={false} style={{ marginHorizontal: -20 }} contentContainerStyle={{ paddingHorizontal: 20, gap: 12 }}>
+                {hl.map((it) => (
+                  <ClipCard key={it.id} item={it} big={false} state={hlOn && hlOn.id === it.id ? hlOn.state : null} onPlay={() => playHl(it)} />
+                ))}
+              </ScrollView>
             </>
           )}
         </>
@@ -225,6 +312,25 @@ export default function HomeScreen({ user, highlights = [], onLogout }) {
 
       {!!err && <Text style={s.err}>{err}</Text>}
 
+      <Text style={[s.h2, { marginBottom: 10 }]}>My teams</Text>
+      {favTeams.length === 0 ? (
+        <Text style={[s.none, { textAlign: 'left', marginVertical: 0, marginBottom: 12 }]}>Bag songoogui baina</Text>
+      ) : (
+        <View style={s.myTeams}>
+          {favTeams.map((t) => (
+            <View key={t.key} style={s.myTeam}>
+              {t.logo && <Image source={{ uri: t.logo }} style={{ width: 32, height: 32 }} />}
+              <Text style={s.myTeamT} numberOfLines={1}>{t.abbr || t.name}</Text>
+            </View>
+          ))}
+        </View>
+      )}
+
+      <TouchableOpacity style={s.menu} onPress={onEditPrefs}>
+        <Ionicons name="heart-outline" size={20} color="#fff" />
+        <Text style={s.menuT}>Favorite sports & teams</Text>
+        <Ionicons name="chevron-forward" size={18} color={colors.muted} />
+      </TouchableOpacity>
       <TouchableOpacity style={s.menu} onPress={pickPhoto}>
         <Ionicons name="camera-outline" size={20} color="#fff" />
         <Text style={s.menuT}>Change photo</Text>
@@ -246,10 +352,12 @@ export default function HomeScreen({ user, highlights = [], onLogout }) {
   );
 
   let body = homeTab;
-  if (tab === 'live') body = <LiveScreen embedded />;
+  if (tab === 'live') body = <LiveScreen embedded onOpenGame={setGame} favSports={favSports} />;
   else if (tab === 'profile') body = profileTab;
-  else if (tab === 'highlights') body = soon('Highlights');
+  else if (tab === 'highlights') body = <HighlightsScreen favSports={favSports} />;
   else if (tab === 'news') body = soon('News');
+
+  if (game) return <GameScreen key={game.id} game={game} onBack={() => setGame(null)} starred={favs.includes(game.id)} onStar={() => toggle(game.id)} onOpenGame={setGame} />;
 
   return (
     <SafeAreaView style={{ flex: 1, backgroundColor: colors.bg }} edges={['top']}>
@@ -299,6 +407,15 @@ const s = StyleSheet.create({
   menu: { flexDirection: 'row', alignItems: 'center', backgroundColor: colors.card, borderWidth: 1, borderColor: colors.border, borderRadius: 14, padding: 16, marginBottom: 10 },
   menuT: { flex: 1, color: '#fff', fontSize: 15, fontWeight: '600', marginLeft: 12 },
   soon: { flex: 1, alignItems: 'center', justifyContent: 'center' },
+  story: { alignItems: 'center', width: 66 },
+  ring: { width: 64, height: 64, borderRadius: 32, borderWidth: 2.5, alignItems: 'center', justifyContent: 'center', backgroundColor: colors.card },
+  storyLogo: { width: 40, height: 40 },
+  liveTag: { marginTop: -10, backgroundColor: '#FF4D6A', borderRadius: 6, paddingHorizontal: 6, paddingVertical: 1 },
+  liveTagT: { color: '#fff', fontSize: 9, fontWeight: '900' },
+  storyT: { color: '#fff', fontSize: 11, fontWeight: '700', marginTop: 4 },
+  myTeams: { flexDirection: 'row', flexWrap: 'wrap', gap: 8, marginBottom: 14 },
+  myTeam: { flexDirection: 'row', alignItems: 'center', gap: 6, backgroundColor: colors.card, borderWidth: 1, borderColor: colors.border, borderRadius: 12, paddingHorizontal: 10, paddingVertical: 6 },
+  myTeamT: { color: '#fff', fontWeight: '700', fontSize: 13 },
   tabs: { flexDirection: 'row', backgroundColor: colors.card, borderTopWidth: 1, borderTopColor: colors.border, paddingTop: 6 },
   tab: { flex: 1, alignItems: 'center', paddingVertical: 4 },
 });

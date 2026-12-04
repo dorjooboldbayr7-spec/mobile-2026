@@ -10,6 +10,8 @@ import VerifyScreen from './screens/VerifyScreen';
 import ResetScreen from './screens/ResetScreen';
 import HomeScreen from './screens/HomeScreen';
 import LiveScreen from './screens/LiveScreen';
+import OnboardingScreen from './screens/OnboardingScreen';
+import { loadPrefs, savePrefs } from './prefs';
 import { currentUser, logout, resetPassword } from './auth';
 import * as api from './api';
 import { SKIP_LOGIN } from './config';
@@ -22,11 +24,19 @@ export default function App() {
   const [showLive, setShowLive] = useState(false); // buh sportiin LIVE dels
   const [notice, setNotice] = useState('');
   const [pub, setPub] = useState({ matches: [], highlights: [] }); // PUBLIC data (Login deer avsan)
+  const [prefs, setPrefs] = useState(null); // durtai sport, bag
+
+  // Nevtersnii daraa: songolt hiigeegui bol Onboarding, hiisen bol Home
+  const enter = async (u) => {
+    setUser(u);
+    const p = await loadPrefs(u && u.id);
+    setPrefs(p);
+    setScreen(p ? 'home' : 'onboard');
+  };
 
   const afterSplash = async () => {
     if (SKIP_LOGIN) {
-      setUser({ name: 'Fan', guest: true });
-      setScreen('home');
+      await enter({ name: 'Fan', guest: true });
       return;
     }
     await api.loadBase(); // hadgalsan server hayag
@@ -38,8 +48,7 @@ export default function App() {
         matches: a.status === 'fulfilled' ? a.value.matches : [],
         highlights: b.status === 'fulfilled' ? b.value.highlights : [],
       });
-      setUser(u);
-      setScreen('home');
+      await enter(u);
     } else setScreen('welcome');
   };
 
@@ -56,6 +65,7 @@ export default function App() {
   const doLogout = async () => {
     await logout();
     setUser(null);
+    setPrefs(null);
     setShowLive(false);
     setScreen('welcome');
   };
@@ -84,8 +94,7 @@ export default function App() {
         onSuccess={(u) => {
           setNotice('');
           setPrefill('');
-          setUser(u);
-          setScreen('home');
+          enter(u);
         }}
       />
     );
@@ -126,11 +135,23 @@ export default function App() {
         }}
       />
     );
+  } else if (screen === 'onboard') {
+    content = (
+      <OnboardingScreen
+        name={user && user.name}
+        initial={prefs}
+        onDone={async (p) => {
+          await savePrefs(user && user.id, p);
+          setPrefs(p);
+          setScreen('home');
+        }}
+      />
+    );
   } else {
     content = showLive ? (
       <LiveScreen onBack={() => setShowLive(false)} />
     ) : (
-      <HomeScreen user={user} matches={pub.matches} highlights={pub.highlights} onLogout={doLogout} onOpenLive={() => setShowLive(true)} />
+      <HomeScreen user={user} prefs={prefs} onLogout={doLogout} onEditPrefs={() => setScreen('onboard')} />
     );
   }
 

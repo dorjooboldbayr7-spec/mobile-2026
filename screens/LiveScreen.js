@@ -10,8 +10,15 @@ const REFRESH_MS = 20000; // 20 sekund tutamd shinechlegdene
 const hhmmss = (d) => d.toTimeString().slice(0, 8);
 
 // embedded = Home-iin "Live" tab dotor (SafeArea, back tovch heregguy)
-export default function LiveScreen({ onBack, embedded }) {
-  const [sport, setSport] = useState('all');
+export default function LiveScreen({ onBack, embedded, onOpenGame, favSports }) {
+  // Durtai sport ehend ("For You")
+  const fav = favSports && favSports.length ? favSports : null;
+  const favKey = fav ? fav.join(',') : '';
+  const chipList = fav
+    ? [{ key: 'foryou', label: 'For You', icon: 'star' }, ...SPORTS.filter((x) => fav.includes(x.key)), ...SPORTS.filter((x) => !fav.includes(x.key))]
+    : SPORTS;
+  const keyOf = (k) => (k === 'foryou' ? fav : k);
+  const [sport, setSport] = useState(favSports && favSports.length ? 'foryou' : 'all');
   const [games, setGames] = useState([]);
   const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
@@ -23,7 +30,7 @@ export default function LiveScreen({ onBack, embedded }) {
     const my = ++seq.current;
     if (!quiet) setLoading(true);
     try {
-      const g = await fetchGames(key);
+      const g = await fetchGames(keyOf(key));
       if (my !== seq.current) return;
       setGames(g);
       setErr('');
@@ -35,7 +42,8 @@ export default function LiveScreen({ onBack, embedded }) {
       setLoading(false);
       setRefreshing(false);
     }
-  }, []);
+    // eslint-disable-next-line
+  }, [favKey]);
 
   useEffect(() => {
     load(sport, false);
@@ -58,7 +66,7 @@ export default function LiveScreen({ onBack, embedded }) {
           <Text style={s.h2}>{title}</Text>
           <Text style={s.count}>{list.length}</Text>
         </View>
-        {list.map((g) => <GameCard key={g.id} g={g} />)}
+        {list.map((g) => <GameCard key={g.id} g={g} onPress={onOpenGame ? () => onOpenGame(g) : undefined} />)}
       </View>
     );
 
@@ -82,7 +90,7 @@ export default function LiveScreen({ onBack, embedded }) {
 
       <View>
         <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={s.chips}>
-          {SPORTS.map((x) => {
+          {chipList.map((x) => {
             const on = sport === x.key;
             return (
               <TouchableOpacity key={x.key} onPress={() => setSport(x.key)} style={[s.chip, on && s.chipOn]}>

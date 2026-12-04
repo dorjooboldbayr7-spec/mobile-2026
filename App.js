@@ -1,5 +1,4 @@
 import React, { useState } from 'react';
-import { Alert } from 'react-native';
 import { StatusBar } from 'expo-status-bar';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
 import SplashScreen from './screens/SplashScreen';
@@ -10,32 +9,55 @@ import ForgotScreen from './screens/ForgotScreen';
 import VerifyScreen from './screens/VerifyScreen';
 import ResetScreen from './screens/ResetScreen';
 import HomeScreen from './screens/HomeScreen';
-import { currentUser, logout, sendCode, markVerified, resetPassword } from './auth';
+import LiveScreen from './screens/LiveScreen';
+import { currentUser, logout, resetPassword } from './auth';
+import * as api from './api';
+import { SKIP_LOGIN } from './config';
 
 export default function App() {
   const [screen, setScreen] = useState('splash');
   const [user, setUser] = useState(null);
-  const [ctx, setCtx] = useState({ id: '', mode: 'signup' });
+  const [ctx, setCtx] = useState({ id: '', mode: 'signup', code: null, resetToken: null });
   const [prefill, setPrefill] = useState('');
+  const [showLive, setShowLive] = useState(false); // buh sportiin LIVE dels
   const [notice, setNotice] = useState('');
+  const [pub, setPub] = useState({ matches: [], highlights: [] }); // PUBLIC data (Login deer avsan)
 
   const afterSplash = async () => {
-    const u = await currentUser();
+    if (SKIP_LOGIN) {
+      setUser({ name: 'Fan', guest: true });
+      setScreen('home');
+      return;
+    }
+    await api.loadBase(); // hadgalsan server hayag
+    const u = await currentUser(); // PRIVATE: GET /api/me
     if (u) {
+      // token baigaa tul Login-g davaad shuud Home: public 2-g end ni avna
+      const [a, b] = await Promise.allSettled([api.getLive(), api.getHighlights()]);
+      setPub({
+        matches: a.status === 'fulfilled' ? a.value.matches : [],
+        highlights: b.status === 'fulfilled' ? b.value.highlights : [],
+      });
       setUser(u);
       setScreen('home');
     } else setScreen('welcome');
   };
 
-  const startVerify = (id, mode) => {
-    sendCode(id);
-    setCtx({ id, mode });
+  const startVerify = (id, mode, code) => {
+    setCtx({ id, mode, code, resetToken: null });
     setScreen('verify');
   };
 
   const goLogin = () => {
     setNotice('');
     setScreen('login');
+  };
+
+  const doLogout = async () => {
+    await logout();
+    setUser(null);
+    setShowLive(false);
+    setScreen('welcome');
   };
 
   let content;
@@ -48,6 +70,7 @@ export default function App() {
       <LoginScreen
         prefill={prefill}
         notice={notice}
+        onPublicData={setPub}
         onBack={() => setScreen('welcome')}
         onSignUp={() => {
           setNotice('');
@@ -57,7 +80,7 @@ export default function App() {
           setNotice('');
           setScreen('forgot');
         }}
-        onNeedVerify={(id) => startVerify(id, 'signup')}
+        onNeedVerify={(id, code) => startVerify(id, 'signup', code)}
         onSuccess={(u) => {
           setNotice('');
           setPrefill('');
@@ -67,19 +90,21 @@ export default function App() {
       />
     );
   } else if (screen === 'signup') {
-    content = <SignUpScreen onBack={goLogin} onSignIn={goLogin} onNext={(id) => startVerify(id, 'signup')} />;
+    content = <SignUpScreen onBack={goLogin} onSignIn={goLogin} onNext={(id, code) => startVerify(id, 'signup', code)} />;
   } else if (screen === 'forgot') {
-    content = <ForgotScreen onBack={goLogin} onNext={(id) => startVerify(id, 'reset')} />;
+    content = <ForgotScreen onBack={goLogin} onNext={(id, code) => startVerify(id, 'reset', code)} />;
   } else if (screen === 'verify') {
     content = (
       <VerifyScreen
         id={ctx.id}
+        mode={ctx.mode}
+        initialCode={ctx.code}
         onBack={() => setScreen(ctx.mode === 'reset' ? 'forgot' : 'signup')}
-        onVerified={async () => {
+        onVerified={async (resetToken) => {
           if (ctx.mode === 'reset') {
+            setCtx({ ...ctx, resetToken });
             setScreen('reset');
           } else {
-            await markVerified(ctx.id);
             setPrefill(ctx.id);
             setNotice('Amjilttai batalgaajlaa! Odoo Sign In hiine uu.');
             setScreen('login');
@@ -92,23 +117,20 @@ export default function App() {
       <ResetScreen
         onBack={goLogin}
         onSave={async (pw) => {
-          await resetPassword(ctx.id, pw);
+          const r = await resetPassword(ctx.resetToken, pw);
+          if (r.error) return r.error;
           setPrefill(ctx.id);
           setNotice('Nuuts ug shinechlegdlee. Odoo Sign In hiine uu.');
           setScreen('login');
+          return null;
         }}
       />
     );
   } else {
-    content = (
-      <HomeScreen
-        user={user}
-        onLogout={async () => {
-          await logout();
-          setUser(null);
-          setScreen('welcome');
-        }}
-      />
+    content = showLive ? (
+      <LiveScreen onBack={() => setShowLive(false)} />
+    ) : (
+      <HomeScreen user={user} matches={pub.matches} highlights={pub.highlights} onLogout={doLogout} onOpenLive={() => setShowLive(true)} />
     );
   }
 

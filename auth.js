@@ -1,99 +1,81 @@
 import AsyncStorage from '@react-native-async-storage/async-storage';
+import * as api from './api';
+import { fbRegister, fbLogin, fbLogout } from './fb';
 
-// DEMO_MODE = true: SMS/email service holbogdoogui tul code-iig app dotor haruulna.
-// Jinhene email/SMS ilgeehdee sendCode() dotor Supabase/Firebase/Twilio-g holbono.
-export const DEMO_MODE = true;
-
-const USERS = 'playnex_users';
-const SESSION = 'playnex_session';
+const TOKEN = 'playnex_token';
 
 export const isEmail = (v) => /^\S+@\S+\.\S+$/.test((v || '').trim());
 export const isPhone = (v) => /^\+?\d{8,15}$/.test((v || '').trim().replace(/[\s-]/g, ''));
 export const kind = (v) => (isEmail(v) ? 'email' : isPhone(v) ? 'phone' : null);
-const norm = (v) => (v || '').trim().toLowerCase().replace(/[\s-]/g, '');
 
-async function getUsers() {
-  try {
-    return JSON.parse(await AsyncStorage.getItem(USERS)) || {};
-  } catch (e) {
-    return {};
-  }
-}
-const setUsers = (u) => AsyncStorage.setItem(USERS, JSON.stringify(u));
-
-// ---------- Verification code ----------
-let pending = null;
-
-export function sendCode(target) {
-  const code = String(Math.floor(100000 + Math.random() * 900000));
-  pending = { target: norm(target), code, expires: Date.now() + 5 * 60 * 1000, tries: 0 };
-  // TODO: end jinhene email/SMS ilgeene (jishee: supabase.auth.signInWithOtp)
-  return code;
-}
-export const lastCode = () => (DEMO_MODE && pending ? pending.code : null);
-
-export function checkCode(target, input) {
-  if (!pending || pending.target !== norm(target)) return 'Code oldsongui. Dahin code avna uu.';
-  if (Date.now() > pending.expires) return 'Code-iin hugatsaa duussan. Dahin code avna uu.';
-  if (pending.tries >= 5) return 'Hetsuu olon udaa buruu oruulsan. Shine code avna uu.';
-  if (input !== pending.code) {
-    pending.tries += 1;
-    return 'Buruu code baina.';
-  }
-  pending = null;
-  return null;
-}
-
-// ---------- Accounts ----------
-export async function userExists(id) {
-  const u = await getUsers();
-  return !!u[norm(id)];
-}
-
+// Buh function aldaa bol { error: '...' } butsaana, amjilttai bol aldaagui.
 export async function register({ name, id, password }) {
-  const users = await getUsers();
-  const key = norm(id);
-  if (users[key] && users[key].verified) return 'Ene email/dugaar burtgeltei baina. Sign In hiine uu.';
-  users[key] = { name: name.trim(), id: id.trim(), password, verified: false };
-  await setUsers(users);
-  return null;
+  try {
+    await api.apiRegister({ name, id, password });
+    fbRegister({ name, id, password }); // Firebase Auth + Firestore (fon deer, huleehgui)
+    return {};
+  } catch (e) {
+    return { error: e.message };
+  }
 }
 
-export async function markVerified(id) {
-  const users = await getUsers();
-  const key = norm(id);
-  if (!users[key]) return null;
-  users[key].verified = true;
-  await setUsers(users);
-  return users[key];
+export async function sendCode(id) {
+  try {
+    const r = await api.apiSendCode(id);
+    return { demoCode: r.demoCode };
+  } catch (e) {
+    return { error: e.message };
+  }
+}
+
+export async function verifyCode(id, code, purpose) {
+  try {
+    const r = await api.apiVerify({ id, code, purpose });
+    return { resetToken: r.resetToken };
+  } catch (e) {
+    return { error: e.message };
+  }
+}
+
+export async function resetPassword(resetToken, password) {
+  try {
+    await api.apiReset({ resetToken, password });
+    return {};
+  } catch (e) {
+    return { error: e.message };
+  }
 }
 
 export async function login(id, password) {
-  const users = await getUsers();
-  const u = users[norm(id)];
-  if (!u || u.password !== password) return { error: 'Email/dugaar esvel nuuts ug buruu baina.' };
-  if (!u.verified) return { error: 'unverified' };
-  await AsyncStorage.setItem(SESSION, norm(id));
-  return { user: u };
+  try {
+    const r = await api.apiLogin({ id, password });
+    api.setToken(r.token);
+    await AsyncStorage.setItem(TOKEN, r.token);
+    fbLogin(id, password, r.user && r.user.name); // fon deer, login-g sulrahgui
+    return { user: r.user };
+  } catch (e) {
+    if (e.status === 403) return { error: 'unverified' };
+    return { error: e.message };
+  }
 }
 
-export async function resetPassword(id, password) {
-  const users = await getUsers();
-  const key = norm(id);
-  if (!users[key]) return;
-  users[key].password = password;
-  await setUsers(users);
-}
-
+// App neegdehed: hadgalsan token-oor PRIVATE GET /api/me-g duudaj, nevtersen esehiig shalgana.
 export async function currentUser() {
   try {
-    const key = await AsyncStorage.getItem(SESSION);
-    if (!key) return null;
-    const users = await getUsers();
-    return users[key] || null;
+    const t = await AsyncStorage.getItem(TOKEN);
+    if (!t) return null;
+    api.setToken(t);
+    return await api.getMe();
   } catch (e) {
+    if (e.status === 401) await logout();
     return null;
   }
 }
 
-export const logout = () => AsyncStorage.removeItem(SESSION);
+export async function logout() {
+  fbLogout();
+  api.setToken(null);
+  try {
+    await AsyncStorage.removeItem(TOKEN);
+  } catch (e) {}
+}

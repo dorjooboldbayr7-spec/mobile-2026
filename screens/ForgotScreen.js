@@ -1,6 +1,6 @@
-import React, { useState } from 'react';
-import { Shell, Field, Btn, Seg, Err, Title } from '../components/UI';
-import { isEmail, isPhone, userExists } from '../auth';
+import { useState } from 'react';
+import { isEmail, isPhone, sendCode } from '../auth';
+import { Btn, Err, Field, Seg, Shell, Title } from '../components/UI';
 
 export default function ForgotScreen({ onBack, onNext }) {
   const [method, setMethod] = useState('email');
@@ -13,10 +13,10 @@ export default function ForgotScreen({ onBack, onNext }) {
     if (method === 'email' && !isEmail(id)) return setErr('Email hayagaa zuv oruulna uu.');
     if (method === 'phone' && !isPhone(id)) return setErr('Utasnii dugaaraa zuv oruulna uu.');
     setLoading(true);
-    const ok = await userExists(id);
+    const c = await sendCode(id);
     setLoading(false);
-    if (!ok) return setErr('Ene email/dugaaraar burtgeltei hereglegch oldsongui.');
-    onNext(id);
+    if (c.error) return setErr(c.error);
+    onNext(id, c.demoCode);
   };
 
   return (

@@ -1,5 +1,5 @@
-import React, { useState } from 'react';
-import { Shell, Field, Btn, Err, Title } from '../components/UI';
+import { useState } from 'react';
+import { Btn, Err, Field, Shell, Title } from '../components/UI';
 
 export default function ResetScreen({ onBack, onSave }) {
   const [pw, setPw] = useState('');
@@ -12,8 +12,9 @@ export default function ResetScreen({ onBack, onSave }) {
     if (pw.length < 6) return setErr('Nuuts ug 6-aas deesh temdegt baih ystoi.');
     if (pw !== pw2) return setErr('Nuuts ug hoyor taarahgui baina.');
     setLoading(true);
-    await onSave(pw);
+    const e = await onSave(pw); // aldaa bol string butsaana
     setLoading(false);
+    if (e) setErr(e);
   };
 
   return (

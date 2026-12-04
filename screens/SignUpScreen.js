@@ -1,8 +1,8 @@
-import React, { useState } from 'react';
+import { useState } from 'react';
 import { Text, View } from 'react-native';
-import { Shell, Field, Btn, Seg, Err, Title } from '../components/UI';
+import { isEmail, isPhone, register, sendCode } from '../auth';
+import { Btn, Err, Field, Seg, Shell, Title } from '../components/UI';
 import { colors } from '../theme';
-import { isEmail, isPhone, register } from '../auth';
 
 export default function SignUpScreen({ onBack, onNext, onSignIn }) {
   const [name, setName] = useState('');
@@ -21,10 +21,15 @@ export default function SignUpScreen({ onBack, onNext, onSignIn }) {
     if (pw.length < 6) return setErr('Nuuts ug 6-aas deesh temdegt baih ystoi.');
     if (pw !== pw2) return setErr('Nuuts ug hoyor taarahgui baina.');
     setLoading(true);
-    const e = await register({ name, id, password: pw });
+    const r = await register({ name, id, password: pw });
+    if (r.error) {
+      setLoading(false);
+      return setErr(r.error);
+    }
+    const c = await sendCode(id);
     setLoading(false);
-    if (e) return setErr(e);
-    onNext(id);
+    if (c.error) return setErr(c.error);
+    onNext(id, c.demoCode);
   };
 
   return (

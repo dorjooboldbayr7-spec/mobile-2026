@@ -1,14 +1,14 @@
-import React, { useState, useEffect, useRef } from 'react';
-import { View, Text, TextInput, TouchableOpacity, StyleSheet } from 'react-native';
-import { Shell, Btn, Err, Title } from '../components/UI';
+import { useEffect, useRef, useState } from 'react';
+import { StyleSheet, Text, TextInput, TouchableOpacity, View } from 'react-native';
+import { kind, sendCode, verifyCode } from '../auth';
+import { Btn, Err, Shell, Title } from '../components/UI';
 import { colors } from '../theme';
-import { kind, sendCode, checkCode, lastCode } from '../auth';
 
-export default function VerifyScreen({ id, onBack, onVerified }) {
+export default function VerifyScreen({ id, mode, initialCode, onBack, onVerified }) {
   const [code, setCode] = useState('');
   const [err, setErr] = useState('');
   const [left, setLeft] = useState(30);
-  const [demo, setDemo] = useState(lastCode());
+  const [demo, setDemo] = useState(initialCode || null);
   const [busy, setBusy] = useState(false);
   const ref = useRef(null);
   const via = kind(id) === 'email' ? 'email' : 'utas';
@@ -20,15 +20,17 @@ export default function VerifyScreen({ id, onBack, onVerified }) {
   }, [left]);
 
   const submit = async (v) => {
+    if (busy) return;
     if (v.length < 6) return setErr('6 orontoi code-oo oruulna uu.');
-    const e = checkCode(id, v);
-    if (e) {
-      setErr(e);
+    setBusy(true);
+    const r = await verifyCode(id, v, mode === 'reset' ? 'reset' : 'signup');
+    if (r.error) {
+      setBusy(false);
+      setErr(r.error);
       setCode('');
       return;
     }
-    setBusy(true);
-    await onVerified();
+    await onVerified(r.resetToken);
     setBusy(false);
   };
 
@@ -39,10 +41,11 @@ export default function VerifyScreen({ id, onBack, onVerified }) {
     if (d.length === 6) submit(d);
   };
 
-  const resend = () => {
+  const resend = async () => {
     if (left > 0) return;
-    sendCode(id);
-    setDemo(lastCode());
+    const r = await sendCode(id);
+    if (r.error) return setErr(r.error);
+    setDemo(r.demoCode || null);
     setLeft(30);
     setErr('');
     setCode('');

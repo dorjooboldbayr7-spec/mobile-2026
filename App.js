@@ -1,4 +1,5 @@
-import React, { useState } from 'react';
+import React, { useState, useEffect } from 'react';
+import * as ScreenOrientation from 'expo-screen-orientation';
 import { StatusBar } from 'expo-status-bar';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
 import SplashScreen from './screens/SplashScreen';
@@ -17,6 +18,10 @@ import * as api from './api';
 import { SKIP_LOGIN } from './config';
 
 export default function App() {
+  // Apps bosoo; zuvhun Football toglolt hevtee bolno
+  useEffect(() => {
+    ScreenOrientation.lockAsync(ScreenOrientation.OrientationLock.PORTRAIT_UP).catch(() => {});
+  }, []);
   const [screen, setScreen] = useState('splash');
   const [user, setUser] = useState(null);
   const [ctx, setCtx] = useState({ id: '', mode: 'signup', code: null, resetToken: null });

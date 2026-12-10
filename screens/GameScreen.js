@@ -9,11 +9,15 @@ import { MiniCard } from '../components/GameCard';
 import ClipCard from '../components/ClipCard';
 import BoxScore from '../components/BoxScore';
 import PlayerSheet from '../components/PlayerSheet';
+import TicketScreen from './TicketScreen';
+import { Modal } from 'react-native';
 
 const GREEN = '#2BD47D';
 const TABS = ['Summary', 'Box Score', 'Highlights', 'Plays'];
 
-export default function GameScreen({ game, onBack, starred, onStar, onOpenGame }) {
+export default function GameScreen({ game, onBack, starred, onStar, onOpenGame, uid }) {
+  const [venue, setVenue] = useState(null);
+  const [tix, setTix] = useState(false); // tasalbar
   const [g, setG] = useState(game);
   const [clips, setClips] = useState([]);
   const [fromLeague, setFromLeague] = useState(false);
@@ -38,6 +42,7 @@ export default function GameScreen({ game, onBack, starred, onStar, onOpenGame }
       setPlays(r.plays);
       setBox(r.box);
       setLeaders(r.leaders);
+      if (r.venue) setVenue(r.venue);
       setErr('');
       if (r.videos.length) {
         gotClips.current = true;
@@ -175,7 +180,7 @@ export default function GameScreen({ game, onBack, starred, onStar, onOpenGame }
       </View>
 
       <ScrollView
-        stickyHeaderIndices={[1]}
+        stickyHeaderIndices={[2]}
         contentContainerStyle={{ paddingBottom: 40 }}
         refreshControl={<RefreshControl refreshing={refreshing} tintColor="#fff" onRefresh={() => { setRefreshing(true); load(); }} />}
       >
@@ -191,6 +196,20 @@ export default function GameScreen({ game, onBack, starred, onStar, onOpenGame }
               <Text style={[s.none, { marginTop: 8 }]}>Video odoogoor alga</Text>
             </View>
           )}
+        </View>
+
+        {/* tasalbar */}
+        <View>
+        {g.state !== 'post' && (
+          <TouchableOpacity style={s.tixBtn} onPress={() => setTix(true)} activeOpacity={0.85}>
+            <Ionicons name="ticket" size={20} color="#05071A" />
+            <View style={{ flex: 1, marginLeft: 10 }}>
+              <Text style={s.tixT}>Get tickets</Text>
+              <Text style={s.tixS} numberOfLines={1}>{venue ? venue.name : 'Arena-d suudlaa songoh'} · pay with points</Text>
+            </View>
+            <Ionicons name="chevron-forward" size={20} color="#05071A" />
+          </TouchableOpacity>
+        )}
         </View>
 
         {/* tabuud */}
@@ -210,6 +229,9 @@ export default function GameScreen({ game, onBack, starred, onStar, onOpenGame }
       </ScrollView>
 
       <PlayerSheet path={game.path} player={player} onClose={() => setPlayer(null)} />
+      <Modal visible={tix} animationType="slide" onRequestClose={() => setTix(false)}>
+        <TicketScreen game={g} venue={venue} uid={uid} onBack={() => setTix(false)} onDone={() => { setTix(false); onBack(); }} />
+      </Modal>
     </SafeAreaView>
   );
 }
@@ -225,6 +247,9 @@ const s = StyleSheet.create({
   liveDot: { width: 7, height: 7, borderRadius: 4, backgroundColor: '#FF4D6A', marginBottom: 3 },
   hStatus: { color: '#fff', fontSize: 12, fontWeight: '700', textAlign: 'center' },
   ph: { width: '100%', aspectRatio: 16 / 9, borderRadius: 18, backgroundColor: colors.card, borderWidth: 1, borderColor: colors.border, alignItems: 'center', justifyContent: 'center', marginBottom: 14 },
+  tixBtn: { flexDirection: 'row', alignItems: 'center', backgroundColor: '#F2B01E', borderRadius: 14, marginHorizontal: 16, marginBottom: 12, paddingHorizontal: 14, paddingVertical: 11 },
+  tixT: { color: '#05071A', fontWeight: '900', fontSize: 15 },
+  tixS: { color: 'rgba(5,7,26,0.7)', fontSize: 12, marginTop: 1 },
   tabs: { flexDirection: 'row', backgroundColor: colors.bg, borderBottomWidth: 1, borderColor: colors.border },
   tab: { flex: 1, alignItems: 'center', paddingVertical: 13 },
   tabT: { color: colors.muted, fontWeight: '700', fontSize: 14 },

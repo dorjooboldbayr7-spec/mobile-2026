@@ -1,5 +1,6 @@
 // Buh sportiin LIVE: ESPN-iin public scoreboard (key shaardahgui, ungui).
 // state: 'in' = LIVE yvj bga, 'pre' = ehleegui, 'post' = duussan
+import { DEMO_MODE } from './config';
 const BASE = 'https://site.api.espn.com/apis/site/v2/sports/';
 
 export const SPORTS = [
@@ -73,8 +74,8 @@ function normalize(ev, comp, league, sportKey, path) {
   };
 }
 
-export async function fetchLeague(path, leagueName, sportKey) {
-  const d = await getJson(BASE + path + '/scoreboard');
+export async function fetchLeague(path, leagueName, sportKey, dates) {
+  const d = await getJson(BASE + path + '/scoreboard' + (dates ? '?dates=' + dates : ''));
   const out = [];
   (d.events || []).forEach((ev) => {
     const comps = ev.competitions || [];
@@ -97,14 +98,100 @@ export async function fetchGames(sportKey = 'all') {
   const sports = pickSports(sportKey);
   const jobs = [];
   sports.forEach((s) => s.leagues.forEach(([path, name]) => jobs.push(fetchLeague(path, name, s.key))));
+  // DEMO: ochigdriin (duussan) togloltuudiig ch avna - tednees LIVE hiine
+  if (DEMO_MODE) sports.forEach((s) => s.leagues.slice(0, 2).forEach(([path, name]) => jobs.push(fetchLeague(path, name, s.key, ymd(-1)))));
   const res = await Promise.allSettled(jobs);
-  const games = [];
+  let games = [];
   let failed = 0;
   res.forEach((r) => (r.status === 'fulfilled' ? games.push(...r.value) : failed++));
-  if (games.length === 0 && failed === res.length) throw new Error('Internet holbolt alga esvel live service ajillahgui bna');
+  if (DEMO_MODE) games = demoize(games, sports);
+  else if (games.length === 0 && failed === res.length) throw new Error('Internet holbolt alga esvel live service ajillahgui bna');
   const rank = { in: 0, pre: 1, post: 2 };
   games.sort((a, b) => rank[a.state] - rank[b.state] || String(a.date).localeCompare(String(b.date)));
   return games;
+}
+
+// ================== DEMO (huuramch live) ==================
+function ymd(dayOffset) {
+  const d = new Date(Date.now() + dayOffset * 86400000 - 5 * 3600000); // ESPN = AN-iin tsag
+  return d.getUTCFullYear() + String(d.getUTCMonth() + 1).padStart(2, '0') + String(d.getUTCDate()).padStart(2, '0');
+}
+const hash = (str) => {
+  let h = 7;
+  for (let i = 0; i < str.length; i++) h = (h * 31 + str.charCodeAt(i)) >>> 0;
+  return h;
+};
+const ORD = ['1st', '2nd', '3rd', '4th', '5th', '6th', '7th', '8th', '9th'];
+const mss = (sec) => Math.floor(sec / 60) + ':' + String(Math.floor(sec % 60)).padStart(2, '0');
+
+// Tsag yavj bgaa met: odoogiin tsagaas hamaarch sekund tutam uurchlugdunu
+function demoClock(sport, seed) {
+  const t = (Date.now() / 1000 + (seed % 3000)) % 3000; // 50 min-d neg toirno
+  const f = t / 3000;
+  if (sport === 'basketball') { const q = Math.floor(f * 4); return { period: q + 1, clock: mss(720 - (f * 4 - q) * 720), detail: 'Q' + (q + 1) + ' ' + mss(720 - (f * 4 - q) * 720) }; }
+  if (sport === 'amfootball') { const q = Math.floor(f * 4); return { period: q + 1, clock: mss(900 - (f * 4 - q) * 900), detail: 'Q' + (q + 1) + ' ' + mss(900 - (f * 4 - q) * 900) }; }
+  if (sport === 'hockey') { const p = Math.floor(f * 3); return { period: p + 1, clock: mss(1200 - (f * 3 - p) * 1200), detail: ORD[p] + ' ' + mss(1200 - (f * 3 - p) * 1200) }; }
+  if (sport === 'baseball') { const i = Math.floor(f * 9); return { period: i + 1, clock: '', detail: (f * 18) % 2 < 1 ? 'Top ' + ORD[i] : 'Bot ' + ORD[i] }; }
+  if (sport === 'mma') { const r = Math.floor(f * 3); return { period: r + 1, clock: mss(300 - (f * 3 - r) * 300), detail: 'R' + (r + 1) + ' ' + mss(300 - (f * 3 - r) * 300) }; }
+  const m = Math.floor(f * 90) + 1; // hulbumbug
+  return { period: m > 45 ? 2 : 1, clock: m + "'", detail: m + "'" };
+}
+
+// Onoo: duussan onoonoos tsag yavsnii hereer osno
+function demoScore(final, sport, seed) {
+  const n = parseInt(final, 10);
+  if (isNaN(n)) return final;
+  const f = ((Date.now() / 1000 + (seed % 3000)) % 3000) / 3000;
+  const k = sport === 'basketball' || sport === 'amfootball' ? 0.12 + 0.88 * f : 0.4 + 0.6 * f;
+  return String(Math.round(n * k));
+}
+
+const FAKE_TEAMS = [
+  ['Los Angeles Lakers', 'LAL', 'lal'], ['Golden State Warriors', 'GS', 'gs'], ['Boston Celtics', 'BOS', 'bos'], ['Miami Heat', 'MIA', 'mia'],
+  ['Denver Nuggets', 'DEN', 'den'], ['Phoenix Suns', 'PHX', 'phx'], ['New York Knicks', 'NY', 'ny'], ['Dallas Mavericks', 'DAL', 'dal'],
+];
+// Internet/ESPN-ees yu ch irehgui bol (offline) bugd huuramch NBA togloom
+function fakeNba() {
+  const out = [];
+  for (let i = 0; i < FAKE_TEAMS.length; i += 2) {
+    const mk = ([name, abbr, k]) => ({ name, abbr, logo: 'https://a.espncdn.com/i/teamlogos/nba/500/' + k + '.png', score: '', winner: false, teamId: '' });
+    const base = { path: 'basketball/nba', league: 'NBA', sport: 'basketball', fake: true, eventId: 'fake' + i };
+    out.push({ ...base, id: 'fake-live-' + i, state: 'post', detail: 'Final', home: { ...mk(FAKE_TEAMS[i]), score: String(100 + ((i * 7) % 20)) }, away: { ...mk(FAKE_TEAMS[i + 1]), score: String(96 + ((i * 11) % 22)) }, date: new Date().toISOString() });
+  }
+  return out;
+}
+
+function demoize(games, sports) {
+  const seen = new Set();
+  let list = games.filter((g) => (seen.has(g.id) ? false : seen.add(g.id)));
+  if (!list.length) list = fakeNba();
+  // 1) LIVE: sport bureesee 2 duussan togloom (togtvortoi songolt) -> LIVE
+  const post = list.filter((g) => g.state === 'post').sort((a, b) => hash(a.id) - hash(b.id));
+  const perSport = {};
+  const liveIds = new Set();
+  post.forEach((g) => {
+    perSport[g.sport] = perSport[g.sport] || 0;
+    if (perSport[g.sport] < 2 && liveIds.size < 8) { perSport[g.sport]++; liveIds.add(g.id); }
+  });
+  list = list.map((g) => {
+    if (!liveIds.has(g.id)) return g;
+    const seed = hash(g.id);
+    return { ...g, demo: 'live', state: 'in', ...demoClock(g.sport, seed), finalHome: g.home.score, finalAway: g.away.score,
+      home: { ...g.home, winner: false, score: demoScore(g.home.score, g.sport, seed) }, away: { ...g.away, winner: false, score: demoScore(g.away.score, g.sport, seed + 1) } };
+  });
+  // 2) Udahgui: ehleegui togloom 6-aas tsuuhun bol huuramch tov nemne (ticket-d)
+  const pre = list.filter((g) => g.state === 'pre');
+  if (pre.length < 6) {
+    const src = list.filter((g) => g.state !== 'pre');
+    for (let i = 0; i < src.length && pre.length + i < 8; i++) {
+      const g = src[i];
+      const when = new Date(Date.now() + (i + 1) * 86400000);
+      when.setUTCHours(11 + (i % 3), 30, 0, 0); // UB-iin 19:30-21:30 orchim
+      list.push({ ...g, id: g.id + ':next', demo: 'pre', state: 'pre', detail: '', clock: '', period: 0, date: when.toISOString(),
+        home: { ...g.away, score: '', winner: false }, away: { ...g.home, score: '', winner: false } });
+    }
+  }
+  return list;
 }
 
 export const sportIcon = (key) => (sportOf(key) ? sportOf(key).icon : 'trophy');
@@ -124,6 +211,21 @@ const clipOf = (v) => {
 };
 
 export async function fetchSummary(g) {
+  if (g.fake) return { game: g, videos: [], plays: [], box: [], leaders: [], venue: { name: 'Crypto.com Arena', city: 'Los Angeles, CA' } };
+  if (g.demo === 'pre') {
+    // Huuramch udahgui togloom: zuvhun talbain medeelel heregtei
+    const d = await getJson(BASE + g.path + '/summary?event=' + g.eventId, 15000).catch(() => ({}));
+    const v = (d.gameInfo && d.gameInfo.venue) || {};
+    const venue = v.fullName ? { name: v.fullName, city: [v.address && v.address.city, v.address && v.address.state].filter(Boolean).join(', ') } : null;
+    return { game: g, videos: [], plays: [], box: [], leaders: [], venue };
+  }
+  if (g.demo === 'live') {
+    const r = await fetchSummary({ ...g, demo: null });
+    const seed = hash(g.id);
+    const game = { ...r.game, ...demoClock(g.sport, seed), id: g.id, demo: 'live', state: 'in',
+      home: { ...r.game.home, winner: false, score: demoScore(g.finalHome, g.sport, seed) }, away: { ...r.game.away, winner: false, score: demoScore(g.finalAway, g.sport, seed + 1) } };
+    return { ...r, game };
+  }
   const d = await getJson(BASE + g.path + '/summary?event=' + g.eventId, 15000);
   let game = g;
   const h = d.header;
@@ -145,7 +247,9 @@ export async function fetchSummary(g) {
       scoring: !!(p.scoringPlay || (p.type && /goal|touchdown|field goal|home run/i.test(p.type.text || ''))),
     }))
     .filter((p) => p.text);
-  return { game, videos, plays, box: parseBox(d), leaders: parseLeaders(d) };
+  const v = (d.gameInfo && d.gameInfo.venue) || {};
+  const venue = v.fullName ? { name: v.fullName, city: [v.address && v.address.city, v.address && v.address.state].filter(Boolean).join(', ') } : null;
+  return { game, videos, plays, box: parseBox(d), leaders: parseLeaders(d), venue };
 }
 
 // ---------- Box score: bag burees, buleg burees togloch nariin statistik ----------

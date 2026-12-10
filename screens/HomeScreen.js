@@ -8,17 +8,20 @@ import GameCard, { FeaturedCard } from '../components/GameCard';
 import LiveScreen from './LiveScreen';
 import GameScreen from './GameScreen';
 import HighlightsScreen from './HighlightsScreen';
+import GamesScreen from './GamesScreen';
 import * as api from '../api';
 import { fbSetFavorite, fbUploadAvatar } from '../fb';
 import { SPORTS, fetchGames, fetchHighlights, fetchClip, hasTeam } from '../liveSports';
 import ClipCard from '../components/ClipCard';
+import { TicketCard } from './TicketScreen';
+import { getTickets } from '../points';
 import { colors } from '../theme';
 
 const TABS = [
   ['home', 'Home', 'home'],
   ['live', 'Live', 'radio'],
   ['highlights', 'Highlights', 'play-circle'],
-  ['news', 'News', 'newspaper'],
+  ['games', 'Games', 'game-controller'],
   ['profile', 'Profile', 'person'],
 ];
 
@@ -49,6 +52,7 @@ export default function HomeScreen({ user, prefs, onLogout, onEditPrefs }) {
   const [game, setGame] = useState(null); // neesen togloom
   const [hl, setHl] = useState([]); // Top Highlights video
   const [hlOn, setHlOn] = useState(null); // { id, state }
+  const [tickets, setTickets] = useState([]); // minii tasalbaruud
   const seq = useRef(0);
 
   // 401 bol token hugatsaa duussan => garna
@@ -73,6 +77,12 @@ export default function HomeScreen({ user, prefs, onLogout, onEditPrefs }) {
   useEffect(() => {
     loadMe();
   }, [loadMe]);
+
+  // Profile neehed tasalbaruudaa achaalna
+  useEffect(() => {
+    if (tab === 'profile' && !game) getTickets((me && me.id) || (user && user.id) || 'guest').then(setTickets);
+    // eslint-disable-next-line
+  }, [tab, game]);
 
   // Top Highlights: ESPN-iin shine video (8)
   useEffect(() => {
@@ -312,6 +322,13 @@ export default function HomeScreen({ user, prefs, onLogout, onEditPrefs }) {
 
       {!!err && <Text style={s.err}>{err}</Text>}
 
+      <Text style={[s.h2, { marginBottom: 10 }]}>My tickets</Text>
+      {tickets.length === 0 ? (
+        <Text style={[s.none, { textAlign: 'left', marginVertical: 0, marginBottom: 12 }]}>Tasalbar alga. Togloltiin huudas esvel Games → Arena Tickets-ees avna.</Text>
+      ) : (
+        tickets.map((t) => <TicketCard key={t.id} t={t} small />)
+      )}
+
       <Text style={[s.h2, { marginBottom: 10 }]}>My teams</Text>
       {favTeams.length === 0 ? (
         <Text style={[s.none, { textAlign: 'left', marginVertical: 0, marginBottom: 12 }]}>Bag songoogui baina</Text>
@@ -355,9 +372,10 @@ export default function HomeScreen({ user, prefs, onLogout, onEditPrefs }) {
   if (tab === 'live') body = <LiveScreen embedded onOpenGame={setGame} favSports={favSports} />;
   else if (tab === 'profile') body = profileTab;
   else if (tab === 'highlights') body = <HighlightsScreen favSports={favSports} />;
-  else if (tab === 'news') body = soon('News');
+  else if (tab === 'games') body = <GamesScreen uid={(me && me.id) || (user && user.id) || 'guest'} favSports={favSports} onOpenGame={setGame} onHome={() => setTab('home')} />;
 
-  if (game) return <GameScreen key={game.id} game={game} onBack={() => setGame(null)} starred={favs.includes(game.id)} onStar={() => toggle(game.id)} onOpenGame={setGame} />;
+  const uid = (me && me.id) || (user && user.id) || 'guest';
+  if (game) return <GameScreen key={game.id} uid={uid} game={game} onBack={() => setGame(null)} starred={favs.includes(game.id)} onStar={() => toggle(game.id)} onOpenGame={setGame} />;
 
   return (
     <SafeAreaView style={{ flex: 1, backgroundColor: colors.bg }} edges={['top']}>

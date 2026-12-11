@@ -1,15 +1,17 @@
 // Highlights: Reels maygiin buten delgetsiin video. Deesh guilgehed daraagiin video duutai toglono.
 import React, { useState, useEffect, useCallback, useRef } from 'react';
-import { View, Text, TouchableOpacity, ScrollView, StyleSheet, ActivityIndicator, FlatList, Image, Pressable } from 'react-native';
+import { View, Text, TouchableOpacity, ScrollView, StyleSheet, ActivityIndicator, FlatList, Image, Pressable, Share, Animated } from 'react-native';
 import { LinearGradient } from 'expo-linear-gradient';
 import { Ionicons } from '@expo/vector-icons';
 import { colors } from '../theme';
 import { SPORTS, fetchHighlights, fetchClip, ago, sportIcon } from '../liveSports';
 import ReelPlayer from '../components/ReelPlayer';
+import CommentsSheet from '../components/CommentsSheet';
+import { getLikes, toggleLike, baseLikes, fmtCount, botComments, getComments } from '../social';
 
 const FILL = { position: 'absolute', top: 0, left: 0, right: 0, bottom: 0 };
 
-export default function HighlightsScreen({ favSports }) {
+export default function HighlightsScreen({ favSports, userName }) {
   // Durtai sport ehend ("For You")
   const fav = favSports && favSports.length ? favSports : null;
   const favKey = fav ? fav.join(',') : '';
@@ -29,6 +31,44 @@ export default function HighlightsScreen({ favSports }) {
   const list = useRef(null);
   const seq = useRef(0);
   const asked = useRef(new Set());
+  // like / comment / share
+  const [likes, setLikes] = useState({});
+  const [cCount, setCCount] = useState({});
+  const [comItem, setComItem] = useState(null);
+  const heart = useRef(new Animated.Value(0)).current;
+  const lastTap = useRef(0);
+  const tapTimer = useRef(null);
+  useEffect(() => {
+    getLikes().then(setLikes);
+  }, []);
+  useEffect(() => {
+    const it = items[index];
+    if (it && cCount[it.id] === undefined) getComments(it.id).then((m) => setCCount((c) => ({ ...c, [it.id]: m.length + botComments(it).length })));
+  }, [items, index]);
+  const like = async (it, force) => {
+    const on = await toggleLike(it.id, force);
+    setLikes((l) => {
+      const n = { ...l };
+      if (on) n[it.id] = 1;
+      else delete n[it.id];
+      return n;
+    });
+  };
+  // 1 darah = zogsooh, 2 darah = like + zuruh
+  const onTap = (it) => {
+    const now = Date.now();
+    if (now - lastTap.current < 280) {
+      clearTimeout(tapTimer.current);
+      lastTap.current = 0;
+      like(it, true);
+      heart.setValue(0);
+      Animated.sequence([Animated.spring(heart, { toValue: 1, friction: 4, useNativeDriver: true }), Animated.timing(heart, { toValue: 0, duration: 350, delay: 250, useNativeDriver: true })]).start();
+      return;
+    }
+    lastTap.current = now;
+    tapTimer.current = setTimeout(() => setPaused((p) => !p), 280);
+  };
+  const share = (it) => Share.share({ message: '🔥 ' + it.title + ' · ' + it.league + ' highlight on Playnex' }).catch(() => {});
 
   const load = useCallback(async (key) => {
     const my = ++seq.current;
@@ -83,7 +123,7 @@ export default function HighlightsScreen({ favSports }) {
         <Image source={{ uri: item.thumb }} style={FILL} blurRadius={25} />
         <View style={[FILL, { backgroundColor: 'rgba(4,6,26,0.55)' }]} />
 
-        <Pressable style={FILL} onPress={() => setPaused((p) => !p)}>
+        <Pressable style={FILL} onPress={() => onTap(item)}>
           <View style={s.stage}>
             {active && c && c.mp4 ? (
               <ReelPlayer key={c.mp4} uri={c.mp4} paused={paused} muted={muted} style={s.video} />
@@ -91,6 +131,11 @@ export default function HighlightsScreen({ favSports }) {
               <Image source={{ uri: item.thumb }} style={s.video} resizeMode="contain" />
             )}
             {active && c === 'loading' && <ActivityIndicator color="#fff" size="large" style={s.mid} />}
+            {active && (
+              <Animated.View pointerEvents="none" style={[s.mid, { opacity: heart, transform: [{ scale: heart.interpolate({ inputRange: [0, 1], outputRange: [0.4, 1.2] }) }] }]}>
+                <Ionicons name="heart" size={110} color="#FF4D6A" />
+              </Animated.View>
+            )}
             {active && paused && (
               <View style={s.mid}><View style={s.bigPlay}><Ionicons name="play" size={34} color="#fff" style={{ marginLeft: 4 }} /></View></View>
             )}
@@ -111,6 +156,18 @@ export default function HighlightsScreen({ favSports }) {
 
         {/* baruun talin tovch */}
         <View style={s.side}>
+          <TouchableOpacity style={s.act} onPress={() => like(item)}>
+            <Ionicons name={likes[item.id] ? 'heart' : 'heart-outline'} size={30} color={likes[item.id] ? '#FF4D6A' : '#fff'} />
+            <Text style={s.actT}>{fmtCount(baseLikes(item.id) + (likes[item.id] ? 1 : 0))}</Text>
+          </TouchableOpacity>
+          <TouchableOpacity style={s.act} onPress={() => setComItem(item)}>
+            <Ionicons name="chatbubble-ellipses" size={28} color="#fff" />
+            <Text style={s.actT}>{fmtCount(cCount[item.id] !== undefined ? cCount[item.id] : botComments(item).length)}</Text>
+          </TouchableOpacity>
+          <TouchableOpacity style={s.act} onPress={() => share(item)}>
+            <Ionicons name="paper-plane" size={27} color="#fff" />
+            <Text style={s.actT}>Share</Text>
+          </TouchableOpacity>
           <TouchableOpacity style={s.sideBtn} onPress={() => setMuted((m) => !m)}>
             <Ionicons name={muted ? 'volume-mute' : 'volume-high'} size={22} color="#fff" />
           </TouchableOpacity>
@@ -132,7 +189,7 @@ export default function HighlightsScreen({ favSports }) {
           data={items}
           keyExtractor={(it) => it.id}
           renderItem={renderItem}
-          extraData={{ index, clips, muted, paused }}
+          extraData={{ index, clips, muted, paused, likes, cCount }}
           pagingEnabled
           snapToInterval={h}
           decelerationRate="fast"
@@ -151,6 +208,8 @@ export default function HighlightsScreen({ favSports }) {
           {loading ? <ActivityIndicator color="#fff" size="large" /> : <Text style={{ color: colors.muted }}>{err || 'Ene sportoor video odoogoor alga.'}</Text>}
         </View>
       )}
+
+      <CommentsSheet item={comItem} visible={!!comItem} userName={userName} onClose={() => setComItem(null)} onCount={(n) => comItem && setCCount((c) => ({ ...c, [comItem.id]: n }))} />
 
       {/* deed tal: garchig + sport songolt */}
       <LinearGradient colors={['rgba(4,6,26,0.9)', 'transparent']} style={s.top} pointerEvents="box-none">
@@ -182,7 +241,9 @@ const s = StyleSheet.create({
   tagT: { color: '#fff', fontSize: 12, fontWeight: '800' },
   title: { color: '#fff', fontSize: 18, fontWeight: '800', marginTop: 10, lineHeight: 24 },
   meta: { color: 'rgba(255,255,255,0.7)', fontSize: 12, marginTop: 6 },
-  side: { position: 'absolute', right: 14, bottom: 30, gap: 14 },
+  side: { position: 'absolute', right: 12, bottom: 30, gap: 14, alignItems: 'center' },
+  act: { alignItems: 'center' },
+  actT: { color: '#fff', fontSize: 12, fontWeight: '800', marginTop: 2, textShadowColor: 'rgba(0,0,0,0.6)', textShadowRadius: 3 },
   sideBtn: { width: 46, height: 46, borderRadius: 23, backgroundColor: 'rgba(255,255,255,0.15)', alignItems: 'center', justifyContent: 'center' },
   center: { position: 'absolute', top: 0, left: 0, right: 0, bottom: 0, alignItems: 'center', justifyContent: 'center' },
   top: { position: 'absolute', left: 0, right: 0, top: 0, paddingTop: 8, paddingBottom: 26 },

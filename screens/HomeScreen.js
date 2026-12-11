@@ -1,5 +1,5 @@
 import React, { useState, useEffect, useCallback, useRef } from 'react';
-import { View, Text, TouchableOpacity, ScrollView, StyleSheet, ActivityIndicator, RefreshControl, Image } from 'react-native';
+import { View, Text, TouchableOpacity, ScrollView, StyleSheet, ActivityIndicator, RefreshControl, Image, Modal } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
 import * as ImagePicker from 'expo-image-picker';
@@ -14,8 +14,12 @@ import { fbSetFavorite, fbUploadAvatar } from '../fb';
 import { SPORTS, fetchGames, fetchHighlights, fetchClip, hasTeam } from '../liveSports';
 import ClipCard from '../components/ClipCard';
 import { TicketCard } from './TicketScreen';
-import { getTickets } from '../points';
-import { colors } from '../theme';
+import { getTickets, getWallet } from '../points';
+import PointShopScreen from './PointShopScreen';
+import { LevelBadges, PredictionsList } from '../components/ProgressUI';
+import { colors, applyAccent, DEFAULT_PRIMARY } from '../theme';
+import AsyncStorage from '@react-native-async-storage/async-storage';
+import { LinearGradient as Glow } from 'expo-linear-gradient';
 
 const TABS = [
   ['home', 'Home', 'home'],
@@ -40,6 +44,19 @@ export default function HomeScreen({ user, prefs, onLogout, onEditPrefs }) {
   ];
 
   const [tab, setTab] = useState('home');
+  // Durtai bagiin ongo (Team theme)
+  const [themeKey, setThemeKey] = useState(null); // 'default' | team.key
+  useEffect(() => {
+    AsyncStorage.getItem('playnex_theme').then((v) => setThemeKey(v || 'auto')).catch(() => setThemeKey('auto'));
+  }, []);
+  const themeTeam = themeKey === 'default' ? null : favTeams.find((t) => t.key === themeKey && t.color) || (themeKey === 'auto' || !themeKey ? favTeams.find((t) => t.color) : null);
+  const accent = applyAccent(themeTeam ? themeTeam.color : DEFAULT_PRIMARY);
+  const pickTheme = (k) => {
+    setThemeKey(k);
+    AsyncStorage.setItem('playnex_theme', k).catch(() => {});
+  };
+  const [myPts, setMyPts] = useState(0);
+  const [shop, setShop] = useState(false);
   const [sp, setSp] = useState('foryou');
   const [mine, setMine] = useState([]); // durtai sportuudiin togloom (story-d)
   const [games, setGames] = useState([]);
@@ -80,7 +97,10 @@ export default function HomeScreen({ user, prefs, onLogout, onEditPrefs }) {
 
   // Profile neehed tasalbaruudaa achaalna
   useEffect(() => {
-    if (tab === 'profile' && !game) getTickets((me && me.id) || (user && user.id) || 'guest').then(setTickets);
+    if (tab === 'profile' && !game) {
+      getTickets((me && me.id) || (user && user.id) || 'guest').then(setTickets);
+      getWallet((me && me.id) || (user && user.id) || 'guest').then((w) => setMyPts(w.points));
+    }
     // eslint-disable-next-line
   }, [tab, game]);
 
@@ -322,12 +342,45 @@ export default function HomeScreen({ user, prefs, onLogout, onEditPrefs }) {
 
       {!!err && <Text style={s.err}>{err}</Text>}
 
+      {/* Point: togloom + tulbur -> LIVE uzeh */}
+      <TouchableOpacity activeOpacity={0.85} onPress={() => setShop(true)} style={s.ptsCard}>
+        <Ionicons name="trophy" size={26} color="#F2B01E" />
+        <View style={{ flex: 1, marginLeft: 12 }}>
+          <Text style={s.ptsV}>{myPts.toLocaleString()} pts</Text>
+          <Text style={s.ptsS}>Togloom toglozh esvel hudaldaj avna · LIVE uzne</Text>
+        </View>
+        <View style={s.ptsBtn}><Text style={s.ptsBtnT}>Get points</Text></View>
+      </TouchableOpacity>
+      <Modal visible={shop} animationType="slide" onRequestClose={() => setShop(false)}>
+        <PointShopScreen uid={(me && me.id) || (user && user.id) || 'guest'} onBack={() => setShop(false)} onChange={setMyPts} onPlayGames={() => { setShop(false); setTab('games'); }} />
+      </Modal>
+
+      <LevelBadges uid={(me && me.id) || (user && user.id) || 'guest'} refresh={tab + myPts} />
+
+      <Text style={[s.h2, { marginBottom: 10 }]}>My predictions</Text>
+      <PredictionsList uid={(me && me.id) || (user && user.id) || 'guest'} onPoints={setMyPts} />
+
       <Text style={[s.h2, { marginBottom: 10 }]}>My tickets</Text>
       {tickets.length === 0 ? (
         <Text style={[s.none, { textAlign: 'left', marginVertical: 0, marginBottom: 12 }]}>Tasalbar alga. Togloltiin huudas esvel Games → Arena Tickets-ees avna.</Text>
       ) : (
         tickets.map((t) => <TicketCard key={t.id} t={t} small />)
       )}
+
+      <Text style={[s.h2, { marginBottom: 10 }]}>App color</Text>
+      <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8, marginBottom: 6 }}>
+        {[{ key: 'default', name: 'Playnex', color: DEFAULT_PRIMARY }, ...favTeams.filter((t) => t.color)].map((t) => {
+          const on = (themeKey === 'default' && t.key === 'default') || (themeTeam && themeTeam.key === t.key);
+          return (
+            <TouchableOpacity key={t.key} onPress={() => pickTheme(t.key)} style={[s.themeChip, on && { borderColor: '#fff' }]}>
+              <View style={[s.themeDot, { backgroundColor: t.color }]} />
+              <Text style={s.themeT} numberOfLines={1}>{t.abbr || t.name}</Text>
+              {on && <Ionicons name="checkmark" size={14} color="#fff" />}
+            </TouchableOpacity>
+          );
+        })}
+      </View>
+      {favTeams.length > 0 && !favTeams.some((t) => t.color) && <Text style={[s.none, { textAlign: 'left', marginVertical: 0, marginBottom: 12 }]}>Bagiin ongo alga: durtai bagaa dahin songono uu.</Text>}
 
       <Text style={[s.h2, { marginBottom: 10 }]}>My teams</Text>
       {favTeams.length === 0 ? (
@@ -371,14 +424,15 @@ export default function HomeScreen({ user, prefs, onLogout, onEditPrefs }) {
   let body = homeTab;
   if (tab === 'live') body = <LiveScreen embedded onOpenGame={setGame} favSports={favSports} />;
   else if (tab === 'profile') body = profileTab;
-  else if (tab === 'highlights') body = <HighlightsScreen favSports={favSports} />;
+  else if (tab === 'highlights') body = <HighlightsScreen favSports={favSports} userName={name} />;
   else if (tab === 'games') body = <GamesScreen uid={(me && me.id) || (user && user.id) || 'guest'} favSports={favSports} onOpenGame={setGame} onHome={() => setTab('home')} />;
 
   const uid = (me && me.id) || (user && user.id) || 'guest';
-  if (game) return <GameScreen key={game.id} uid={uid} game={game} onBack={() => setGame(null)} starred={favs.includes(game.id)} onStar={() => toggle(game.id)} onOpenGame={setGame} />;
+  if (game) return <GameScreen key={game.id} uid={uid} game={game} onBack={() => setGame(null)} onGoGames={() => { setGame(null); setTab('games'); }} starred={favs.includes(game.id)} onStar={() => toggle(game.id)} onOpenGame={setGame} />;
 
   return (
     <SafeAreaView style={{ flex: 1, backgroundColor: colors.bg }} edges={['top']}>
+      {tab !== 'highlights' && <Glow pointerEvents="none" colors={[accent + '55', accent + '14', 'transparent']} style={{ position: 'absolute', left: 0, right: 0, top: 0, height: 320 }} />}
       <View style={{ flex: 1 }}>{body}</View>
       <SafeAreaView edges={['bottom']} style={s.tabs}>
         {TABS.map(([k, n, ic]) => {
@@ -396,6 +450,14 @@ export default function HomeScreen({ user, prefs, onLogout, onEditPrefs }) {
 }
 
 const s = StyleSheet.create({
+  themeChip: { flexDirection: 'row', alignItems: 'center', gap: 6, backgroundColor: colors.card, borderRadius: 16, borderWidth: 1.5, borderColor: colors.border, paddingHorizontal: 10, paddingVertical: 7 },
+  themeDot: { width: 16, height: 16, borderRadius: 8, borderWidth: 1.5, borderColor: 'rgba(255,255,255,0.6)' },
+  themeT: { color: '#fff', fontWeight: '800', fontSize: 12, maxWidth: 90 },
+  ptsCard: { flexDirection: 'row', alignItems: 'center', backgroundColor: colors.card, borderRadius: 16, borderWidth: 1, borderColor: '#F2B01E', padding: 14, marginTop: 16 },
+  ptsV: { color: '#fff', fontWeight: '900', fontSize: 20 },
+  ptsS: { color: colors.muted, fontSize: 12, marginTop: 2 },
+  ptsBtn: { backgroundColor: '#F2B01E', borderRadius: 14, paddingHorizontal: 12, paddingVertical: 7 },
+  ptsBtnT: { color: '#05071A', fontWeight: '900', fontSize: 12 },
   pad: { padding: 20, paddingBottom: 30 },
   head: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' },
   avatar: { backgroundColor: colors.primary, alignItems: 'center', justifyContent: 'center' },

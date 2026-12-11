@@ -7,7 +7,11 @@ import { LinearGradient } from 'expo-linear-gradient';
 import { Ionicons } from '@expo/vector-icons';
 import { colors } from '../theme';
 import { getWallet, addPoints } from '../points';
-import { PLAYERS, ROLES, initials } from '../footballPlayers';
+import { PLAYERS, ALL_PLAYERS, ROLES, initials } from '../footballPlayers';
+import { getOwned } from '../packs';
+import { getCareer, saveCareer, recordRound, standings, PRIZE, clubSquad } from '../career';
+import PackScreen from './PackScreen';
+import CareerScreen from './CareerScreen';
 import FootballMatch from './FootballMatch';
 import FootballMatch3D from './FootballMatch3D';
 import Shootout from './Shootout';
@@ -44,6 +48,14 @@ export default function StreetFootballScreen({ uid, onBack, onPoints }) {
   const [match, setMatch] = useState(null);
   const [result, setResult] = useState(null);
   const [use2D, setUse2D] = useState(false); // 3D ajillahgui bol 2D
+  const [owned, setOwned] = useState(PLAYERS.map((p) => p.id));
+  const [careerCtx, setCareerCtx] = useState(null); // { club, level }
+  const [careerRefresh, setCareerRefresh] = useState(0);
+  const [note, setNote] = useState('');
+  useEffect(() => {
+    getOwned(uid).then(setOwned);
+  }, [uid, view]);
+  const findP = (id) => ALL_PLAYERS.find((p) => p.id === id);
 
   useEffect(() => {
     getWallet(uid).then(setWallet);
@@ -52,8 +64,9 @@ export default function StreetFootballScreen({ uid, onBack, onPoints }) {
   const toggle = (id) => setPicked((p) => (p.includes(id) ? p.filter((x) => x !== id) : p.length >= 3 ? p : [...p, id]));
 
   const buildTeams = () => {
-    const mine = picked.map((id) => PLAYERS.find((p) => p.id === id));
-    const rivals = rivalOrder(PLAYERS.filter((p) => !picked.includes(p.id)));
+    const mine = picked.map(findP);
+    const rest = owned.length === 6 ? ALL_PLAYERS.filter((p) => owned.includes(p.id) && !picked.includes(p.id)) : ALL_PLAYERS.filter((p) => !picked.includes(p.id)).sort(() => Math.random() - 0.5).slice(0, 3);
+    const rivals = rivalOrder(rest);
     const rk = KITS.find((k) => k.key !== kit.key && (kit.key === 'red' ? k.key !== 'orange' : true) && (kit.key === 'orange' ? k.key !== 'red' : true));
     return {
       home: { name: 'Playnex FC', short: 'PLX', color: kit.color, dark: kit.dark, players: mine },
@@ -83,7 +96,27 @@ export default function StreetFootballScreen({ uid, onBack, onPoints }) {
     setView('result');
   };
 
-  const onMatchEnd = (st) => {
+  const onMatchEnd = async (st) => {
+    if (careerCtx) {
+      // Career: onoog burtgene, uliral duusval shagnal
+      const [me, cpu] = st.score;
+      const w = await addPoints(uid, me > cpu ? REWARD.win : me === cpu ? REWARD.penLoss : REWARD.loss, BEST_KEY, me);
+      let c = await getCareer(uid);
+      if (c && !c.done) {
+        c = recordRound(c, me, cpu);
+        if (c.done && !c.paid) {
+          const pos = standings(c).findIndex((r) => r.id === 'me');
+          const w2 = await addPoints(uid, PRIZE[pos] || 0);
+          c.paid = true;
+          if (onPoints) onPoints(w2.points);
+        } else if (onPoints) onPoints(w.points);
+        await saveCareer(uid, c);
+      }
+      setCareerCtx(null);
+      setCareerRefresh((n) => n + 1);
+      setView('career');
+      return;
+    }
     setMatch(st);
     if (st.score[0] === st.score[1]) setView('shootout');
     else finish(st.score, null, st);
@@ -100,18 +133,39 @@ export default function StreetFootballScreen({ uid, onBack, onPoints }) {
         }}
       />
     );
+  if (view === 'packs') return <PackScreen uid={uid} onBack={() => setView('squad')} onPoints={onPoints} />;
+  if (view === 'career')
+    return (
+      <CareerScreen
+        uid={uid}
+        myColor={kit.color}
+        refresh={careerRefresh}
+        onBack={() => setView('squad')}
+        onPlay={(club, lvl) => {
+          if (picked.length < 3) {
+            setNote('Career toglohyn omno 3 toglogchoo songo');
+            return setView('squad');
+          }
+          const mine = picked.map(findP);
+          const rk = KITS.find((k) => k.key !== kit.key);
+          setTeams({ home: { name: 'Playnex FC', short: 'PLX', color: kit.color, dark: kit.dark, players: mine }, away: { name: club.name, short: club.short, color: club.color, dark: club.dark, players: clubSquad(club, picked) } });
+          setCareerCtx({ club, level: lvl });
+          setView('match');
+        }}
+      />
+    );
   if (view === 'match' && teams)
     return use2D ? (
-      <FootballMatch home={teams.home} away={teams.away} level={level} onQuit={() => setView('squad')} onEnd={onMatchEnd} />
+      <FootballMatch home={teams.home} away={teams.away} level={careerCtx ? careerCtx.level : level} onQuit={() => setView('squad')} onEnd={onMatchEnd} />
     ) : (
-      <FootballMatch3D home={teams.home} away={teams.away} level={level} onQuit={() => setView('squad')} onEnd={onMatchEnd} onError={() => setUse2D(true)} />
+      <FootballMatch3D home={teams.home} away={teams.away} level={careerCtx ? careerCtx.level : level} onQuit={() => setView('squad')} onEnd={onMatchEnd} onError={() => setUse2D(true)} />
     );
   if (view === 'shootout' && teams) return <Shootout home={teams.home} away={teams.away} level={level} onDone={(p) => finish(match.score, p, match)} />;
   if (view === 'result' && result) return <Result r={result} teams={teams} onAgain={() => setView('match')} onMenu={() => setView('squad')} />;
 
   const best = wallet.best[BEST_KEY];
-  const mine = picked.map((id) => PLAYERS.find((p) => p.id === id));
-  const rivals = picked.length === 3 ? rivalOrder(PLAYERS.filter((p) => !picked.includes(p.id))) : [];
+  const mine = picked.map(findP);
+  const rivals = picked.length === 3 && owned.length === 6 ? rivalOrder(ALL_PLAYERS.filter((p) => owned.includes(p.id) && !picked.includes(p.id))) : [];
   const avg = (list) => (list.length ? Math.round(list.reduce((a, p) => a + p.ovr, 0) / list.length) : '-');
 
   return (
@@ -126,12 +180,31 @@ export default function StreetFootballScreen({ uid, onBack, onPoints }) {
         </View>
       </LinearGradient>
 
+      {/* Horvoo: Packs, Career */}
+      <View style={{ flexDirection: 'row', gap: 10, marginTop: 14 }}>
+        <TouchableOpacity activeOpacity={0.88} onPress={() => setView('packs')} style={{ flex: 1 }}>
+          <LinearGradient colors={['#FFF2C4', '#C98A1A']} style={m.mode}>
+            <Ionicons name="albums" size={24} color="#2A1E05" />
+            <Text style={m.modeT}>Player Packs</Text>
+            <Text style={m.modeS}>{owned.length}/{ALL_PLAYERS.length} players</Text>
+          </LinearGradient>
+        </TouchableOpacity>
+        <TouchableOpacity activeOpacity={0.88} onPress={() => { setNote(''); setView('career'); }} style={{ flex: 1 }}>
+          <LinearGradient colors={['#5B5BF0', '#2A2A9E']} style={m.mode}>
+            <Ionicons name="trophy" size={24} color="#F2B01E" />
+            <Text style={[m.modeT, { color: '#fff' }]}>Career</Text>
+            <Text style={[m.modeS, { color: '#D7DAFF' }]}>6-match season</Text>
+          </LinearGradient>
+        </TouchableOpacity>
+      </View>
+      {!!note && <Text style={{ color: '#FFB3C0', marginTop: 10, fontWeight: '700' }}>{note}</Text>}
+
       <View style={m.h2Row}>
         <Text style={m.h2}>Pick your 3</Text>
         <Text style={m.h2s}>{picked.length}/3 · 1 = FWD, 2 = MID, 3 = GK</Text>
       </View>
       <View style={m.grid}>
-        {PLAYERS.map((p) => {
+        {ALL_PLAYERS.filter((p) => owned.includes(p.id)).map((p) => {
           const idx = picked.indexOf(p.id);
           return <Card key={p.id} p={p} idx={idx} onPress={() => toggle(p.id)} kit={kit} dim={picked.length === 3 && idx < 0} />;
         })}
@@ -336,6 +409,9 @@ const m = StyleSheet.create({
   tagT: { color: '#fff', fontSize: 11, fontWeight: '800', letterSpacing: 1 },
   title: { color: '#fff', fontSize: 26, fontWeight: '900', marginTop: 6 },
   sub: { color: 'rgba(255,255,255,0.85)', fontSize: 13, marginTop: 4 },
+  mode: { borderRadius: 16, padding: 14 },
+  modeT: { color: '#2A1E05', fontWeight: '900', fontSize: 16, marginTop: 6 },
+  modeS: { color: 'rgba(42,30,5,0.75)', fontWeight: '700', fontSize: 12, marginTop: 2 },
   h2Row: { flexDirection: 'row', alignItems: 'baseline', justifyContent: 'space-between' },
   h2: { color: '#fff', fontSize: 17, fontWeight: '800', marginTop: 22, marginBottom: 10 },
   h2s: { color: colors.muted, fontSize: 11, fontWeight: '700' },

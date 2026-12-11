@@ -10,12 +10,16 @@ import ClipCard from '../components/ClipCard';
 import BoxScore from '../components/BoxScore';
 import PlayerSheet from '../components/PlayerSheet';
 import TicketScreen from './TicketScreen';
+import PointShopScreen from './PointShopScreen';
+import { PredictCard } from '../components/ProgressUI';
+import { LinearGradient } from 'expo-linear-gradient';
+import { getWallet, isUnlocked, unlockLive, LIVE_PRICE } from '../points';
 import { Modal } from 'react-native';
 
 const GREEN = '#2BD47D';
 const TABS = ['Summary', 'Box Score', 'Highlights', 'Plays'];
 
-export default function GameScreen({ game, onBack, starred, onStar, onOpenGame, uid }) {
+export default function GameScreen({ game, onBack, starred, onStar, onOpenGame, uid, onGoGames }) {
   const [venue, setVenue] = useState(null);
   const [tix, setTix] = useState(false); // tasalbar
   const [g, setG] = useState(game);
@@ -31,6 +35,23 @@ export default function GameScreen({ game, onBack, starred, onStar, onOpenGame, 
   const [active, setActive] = useState(null); // togloj bui klip
   const [tab, setTab] = useState('Summary');
   const [player, setPlayer] = useState(null); // neesen togloch
+  // LIVE uzeh erh (point-oor)
+  const [unlocked, setUnlocked] = useState(false);
+  const [points, setPoints] = useState(0);
+  const [shop, setShop] = useState(false);
+  const [unlocking, setUnlocking] = useState(false);
+  useEffect(() => {
+    isUnlocked(uid, game.id).then(setUnlocked);
+    getWallet(uid).then((w) => setPoints(w.points));
+  }, [uid, game.id, shop]);
+  const unlock = async () => {
+    setUnlocking(true);
+    const r = await unlockLive(uid, game.id);
+    setUnlocking(false);
+    if (r.wallet) setPoints(r.wallet.points);
+    if (r.ok) setUnlocked(true);
+    else setShop(true);
+  };
   const alive = useRef(true);
   const gotClips = useRef(false);
 
@@ -90,6 +111,7 @@ export default function GameScreen({ game, onBack, starred, onStar, onOpenGame, 
   const main = clips[0];
   const st = (c) => (active === c.id ? { mp4: c.mp4 } : null);
   const live = g.state === 'in';
+  const locked = live && !unlocked;
 
   const Team = ({ t }) => (
     <View style={s.hTeam}>
@@ -107,6 +129,27 @@ export default function GameScreen({ game, onBack, starred, onStar, onOpenGame, 
       <Text style={[s.playT, p.scoring && { fontWeight: '700', color: '#fff' }]}>{p.text}</Text>
       {!!p.score && <Text style={s.pScore}>{p.score}</Text>}
     </View>
+  );
+
+
+  // Tugjeetei LIVE: point-oor neene
+  const Lock = ({ small }) => (
+    <LinearGradient colors={['#1A1F5E', '#0B0F2E']} style={[small ? s.lockSmall : s.lock]}>
+      <View style={s.lockBadge}><View style={s.liveDot} /><Text style={s.lockBadgeT}>LIVE</Text></View>
+      <Ionicons name="lock-closed" size={small ? 24 : 34} color="#F2B01E" />
+      <Text style={s.lockT}>Watch live with points</Text>
+      <Text style={s.lockS}>Video, highlights, plays · {LIVE_PRICE} pts · Tanid {points} pts bii</Text>
+      {points >= LIVE_PRICE ? (
+        <TouchableOpacity style={s.unlockBtn} disabled={unlocking} onPress={unlock}>
+          {unlocking ? <ActivityIndicator color="#05071A" /> : <><Ionicons name="play" size={16} color="#05071A" /><Text style={s.unlockT}>Unlock for {LIVE_PRICE} pts</Text></>}
+        </TouchableOpacity>
+      ) : (
+        <TouchableOpacity style={s.unlockBtn} onPress={() => setShop(true)}>
+          <Ionicons name="add-circle" size={16} color="#05071A" />
+          <Text style={s.unlockT}>Get points ({LIVE_PRICE - points} more)</Text>
+        </TouchableOpacity>
+      )}
+    </LinearGradient>
   );
 
   let body = null;
@@ -146,11 +189,13 @@ export default function GameScreen({ game, onBack, starred, onStar, onOpenGame, 
           )}
         </View>
         {plays.length === 0 && <Text style={s.none}>{g.state === 'pre' ? 'Togloom ehleegui baina.' : 'Uil yavdal odoogoor alga.'}</Text>}
-        {plays.slice(0, 5).map((p) => <PlayRow key={p.id} p={p} />)}
+        {locked ? <Lock small /> : plays.slice(0, 5).map((p) => <PlayRow key={p.id} p={p} />)}
       </>
     );
   } else if (tab === 'Box Score') {
     body = <BoxScore box={box} onPlayer={setPlayer} />;
+  } else if (locked && (tab === 'Highlights' || tab === 'Plays')) {
+    body = <Lock small />;
   } else if (tab === 'Highlights') {
     body = clips.length ? clips.map((c) => <ClipCard key={c.id} item={c} state={st(c)} onPlay={() => setActive(c.id)} />) : <Text style={s.none}>Video odoogoor alga.</Text>;
   } else {
@@ -186,10 +231,12 @@ export default function GameScreen({ game, onBack, starred, onStar, onOpenGame, 
       >
         {/* video */}
         <View style={{ paddingHorizontal: 16, paddingTop: 4 }}>
-          {loading && !main ? (
+          {locked ? (
+            <Lock />
+          ) : loading && !main ? (
             <View style={s.ph}><ActivityIndicator color="#fff" size="large" /></View>
           ) : main ? (
-            <ClipCard item={main} state={st(main)} onPlay={() => setActive(main.id)} badge={fromLeague ? g.league + ' HIGHLIGHTS' : live ? 'LIVE · HIGHLIGHT' : 'GAME HIGHLIGHT'} />
+            <ClipCard item={main} state={st(main)} onPlay={() => setActive(main.id)} badge={fromLeague ? g.league + ' HIGHLIGHTS' : live ? 'LIVE ACCESS · ' + (unlocked ? 'UNLOCKED' : 'HIGHLIGHT') : 'GAME HIGHLIGHT'} />
           ) : (
             <View style={s.ph}>
               <Ionicons name="videocam-off-outline" size={34} color={colors.muted} />
@@ -205,11 +252,12 @@ export default function GameScreen({ game, onBack, starred, onStar, onOpenGame, 
             <Ionicons name="ticket" size={20} color="#05071A" />
             <View style={{ flex: 1, marginLeft: 10 }}>
               <Text style={s.tixT}>Get tickets</Text>
-              <Text style={s.tixS} numberOfLines={1}>{venue ? venue.name : 'Arena-d suudlaa songoh'} · pay with points</Text>
+              <Text style={s.tixS} numberOfLines={1}>{venue ? venue.name : 'Arena-d suudlaa songoh'} · 360° view</Text>
             </View>
             <Ionicons name="chevron-forward" size={20} color="#05071A" />
           </TouchableOpacity>
         )}
+        {!loading && <PredictCard uid={uid} game={g} onPoints={setPoints} />}
         </View>
 
         {/* tabuud */}
@@ -229,6 +277,9 @@ export default function GameScreen({ game, onBack, starred, onStar, onOpenGame, 
       </ScrollView>
 
       <PlayerSheet path={game.path} player={player} onClose={() => setPlayer(null)} />
+      <Modal visible={shop} animationType="slide" onRequestClose={() => setShop(false)}>
+        <PointShopScreen uid={uid} onBack={() => setShop(false)} onChange={setPoints} onPlayGames={() => { setShop(false); onGoGames ? onGoGames() : onBack(); }} />
+      </Modal>
       <Modal visible={tix} animationType="slide" onRequestClose={() => setTix(false)}>
         <TicketScreen game={g} venue={venue} uid={uid} onBack={() => setTix(false)} onDone={() => { setTix(false); onBack(); }} />
       </Modal>
@@ -246,6 +297,14 @@ const s = StyleSheet.create({
   hScore: { color: '#fff', fontSize: 26, fontWeight: '800', marginHorizontal: 6 },
   liveDot: { width: 7, height: 7, borderRadius: 4, backgroundColor: '#FF4D6A', marginBottom: 3 },
   hStatus: { color: '#fff', fontSize: 12, fontWeight: '700', textAlign: 'center' },
+  lock: { width: '100%', aspectRatio: 16 / 9, borderRadius: 18, alignItems: 'center', justifyContent: 'center', marginBottom: 14, borderWidth: 1, borderColor: '#2E3670', padding: 14 },
+  lockSmall: { borderRadius: 16, alignItems: 'center', padding: 18, borderWidth: 1, borderColor: '#2E3670' },
+  lockBadge: { position: 'absolute', top: 10, left: 12, flexDirection: 'row', alignItems: 'center', gap: 5, backgroundColor: 'rgba(255,77,106,0.2)', borderRadius: 8, paddingHorizontal: 8, paddingVertical: 3 },
+  lockBadgeT: { color: '#FF4D6A', fontWeight: '900', fontSize: 11, letterSpacing: 1 },
+  lockT: { color: '#fff', fontWeight: '900', fontSize: 17, marginTop: 8 },
+  lockS: { color: '#C9CDEE', fontSize: 12, marginTop: 4, textAlign: 'center' },
+  unlockBtn: { flexDirection: 'row', alignItems: 'center', gap: 6, backgroundColor: '#F2B01E', borderRadius: 20, paddingHorizontal: 18, height: 40, marginTop: 12 },
+  unlockT: { color: '#05071A', fontWeight: '900', fontSize: 14 },
   ph: { width: '100%', aspectRatio: 16 / 9, borderRadius: 18, backgroundColor: colors.card, borderWidth: 1, borderColor: colors.border, alignItems: 'center', justifyContent: 'center', marginBottom: 14 },
   tixBtn: { flexDirection: 'row', alignItems: 'center', backgroundColor: '#F2B01E', borderRadius: 14, marginHorizontal: 16, marginBottom: 12, paddingHorizontal: 14, paddingVertical: 11 },
   tixT: { color: '#05071A', fontWeight: '900', fontSize: 15 },

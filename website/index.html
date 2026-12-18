@@ -110,7 +110,10 @@ nav a.on{opacity:1;background:var(--acc);color:#fff}
 #why .grid3{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:22px;margin-top:46px}
 #why .it{background:#fff;border-radius:22px;padding:28px;border:1px solid #0000000f;box-shadow:0 10px 30px -18px #0004}
 #why .it:nth-child(2){transform:rotate(1deg)}#why .it:nth-child(3){transform:rotate(-1deg)}
-#why .it h3{font-size:26px;margin:14px 0 6px}
+#why .it h3{font-size:26px;margin:14px 0 10px}
+#why .prob{color:var(--dmute);font-size:16px}
+#why .sol{margin-top:12px;padding-top:12px;border-top:1px dashed #0000001f;font-size:16px;color:var(--dk)}
+#why .sol b{color:var(--acc)}
 #why .ic{width:52px;height:52px;border-radius:16px;display:grid;place-items:center}
 #why .ic svg{width:26px;height:26px;fill:none;stroke:#fff;stroke-width:2.2;stroke-linecap:round;stroke-linejoin:round}
 #why .quote{margin-top:46px;display:flex;gap:18px;align-items:flex-start;max-width:760px}
@@ -123,9 +126,9 @@ nav a.on{opacity:1;background:var(--acc);color:#fff}
 <p class="hand">яагаад хийсэн бэ?</p>
 <h2>Спортын мэдээлэл<br>олон газар тарсан байдаг.</h2>
 <div class="grid3">
-<div class="it"><div class="ic" style="background:var(--red)"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></svg></div><h3>Шууд оноо</h3><p class="mute">Спортын сайт, апп бүр тусдаа, ихэнх нь зөвхөн англиар.</p></div>
-<div class="it"><div class="ic" style="background:var(--acc)"><svg viewBox="0 0 24 24"><rect x="3" y="5" width="18" height="14" rx="3"/><path d="M10 9l5 3-5 3z"/></svg></div><h3>Тойм видео</h3><p class="mute">YouTube, сошиал сүлжээгээр тарж байдаг.</p></div>
-<div class="it"><div class="ic" style="background:var(--green)"><svg viewBox="0 0 24 24"><circle cx="9" cy="8" r="3"/><circle cx="17" cy="9" r="2.5"/><path d="M3 19c0-3.5 2.7-6 6-6s6 2.5 6 6M15 14c3 0 6 2 6 5"/></svg></div><h3>Оролцоо</h3><p class="mute">Тоглолт үзэхээс өөр хийх зүйл бараг байхгүй.</p></div>
+<div class="it"><div class="ic" style="background:var(--red)"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></svg></div><h3>Тоглолтын оноо</h3><p class="prob">Оноо харахын тулд хэд хэдэн сайт, апп хооронд шилждэг.</p><p class="sol"><b>Playnex:</b> бүх лигийн оноо нэг дор, 20 секунд тутам шинэчлэгдэнэ.</p></div>
+<div class="it"><div class="ic" style="background:var(--acc)"><svg viewBox="0 0 24 24"><rect x="3" y="5" width="18" height="14" rx="3"/><path d="M10 9l5 3-5 3z"/></svg></div><h3>Гоолын бичлэг</h3><p class="prob">Гоолын бичлэгээ YouTube, Facebook-ээс тусад нь хайдаг.</p><p class="sol"><b>Playnex:</b> тоглолт бүрийн тойм видео апп дотроо.</p></div>
+<div class="it"><div class="ic" style="background:var(--green)"><svg viewBox="0 0 24 24"><circle cx="9" cy="8" r="3"/><circle cx="17" cy="9" r="2.5"/><path d="M3 19c0-3.5 2.7-6 6-6s6 2.5 6 6M15 14c3 0 6 2 6 5"/></svg></div><h3>Тоглолтын үеэр</h3><p class="prob">Тоглолтыг зүгээр үзэхээс өөр хийх зүйл байдаггүй.</p><p class="sol"><b>Playnex:</b> тоглоом тоглож, бооцоо тавьж оноо цуглуулна.</p></div>
 </div>
 <div class="quote"><svg width="40" height="40" viewBox="0 0 40 40" aria-hidden="true"><path d="M4 30c0-10 4-18 14-22l2 4c-6 3-8 7-8 11h6v9H4zm20 0c0-10 4-18 14-22l2 4c-6 3-8 7-8 11h6v9H24z" fill="#C2410C"/></svg><p>Зорилго маань энгийн: <b>спортын бүх зүйлийг нэг апп-д</b> нэгтгэж, хэрэглэгчдэд ойлгомжтой, хялбар болгох.</p></div>
 </div>
@@ -277,7 +280,7 @@ nav a.on{opacity:1;background:var(--acc);color:#fff}
 <div class="phone up" id="langPhone"><img id="langShot" src="img/home_en.jpg" alt="Нүүр хуудас англиар"></div>
 <div class="up">
 <p class="hand">дарж үзээрэй ↓</p>
-<h2>Англи ↔ монгол.<br>Нэг товчоор.</h2>
+<h2>Англи ↔ монгол.</h2>
 <p class="mute" style="margin-top:16px;max-width:560px">Апп ажиллаж байхад текст бүрийг толь бичгээр сольдог. Багийн нэр, оноо зэрэг ESPN-ээс ирдэг мэдээлэл англиараа үлдэнэ.</p>
 <div class="sw" role="group" aria-label="Хэл"><button class="on" data-l="en">English</button><button data-l="mn">Монгол</button></div>
 <p style="margin-top:26px;font-weight:700">Дуртай багийнхаа өнгийг сонго</p>
@@ -385,12 +388,12 @@ let tt;$$('#hot button').forEach(b=>b.addEventListener('click',()=>{const t=b.da
 
 
 // features
-const F=[['Бүртгэл, нэвтрэлт','Код баталгаажуулах, нууц үг сэргээх'],['Хувийн тохиргоо','Дуртай спорт, баг сонгож эхэлнэ'],['Шууд оноо','ESPN-ээс 20 сек тутам, box score'],['Тойм видео','Reels: like, comment, share'],['3D тоглоом','Ultimate 3v3, 3-Point Contest'],['Sports Quiz','2 тоглогчийн горимтой'],['Бооцоо','50 оноо тавиад 200 хожих'],['Оноо, Point Shop','Шууд тоглолт нээх, тасалбар'],['Арена тасалбар','360° харагдацтай суудал сонгох'],['Даалгавар, медаль','Өдрийн даалгавар, XP түвшин'],['Хоёр хэл','Англи ↔ монгол нэг товчоор'],['Багийн өнгө','Бүх апп багийн өнгөөр']];
+const F=[['Бүртгэл, нэвтрэлт','Код баталгаажуулах, нууц үг сэргээх'],['Хувийн тохиргоо','Дуртай спорт, баг сонгож эхэлнэ'],['Тоглолтын оноо','Явагдаж буй тоглолтын оноо 20 сек тутам'],['API','ESPN-ээс оноо, тойм видео татна'],['Тоглоом','Ultimate 3v3, 3-Point Contest'],['Sports Quiz','2 тоглогчийн горимтой'],['Бооцоо','50 оноо тавиад 200 хожих'],['Оноо, Point Shop','Шууд тоглолт нээх, тасалбар'],['Арена тасалбар','360° харагдацтай суудал сонгох'],['Даалгавар, медаль','Өдрийн даалгавар, XP түвшин'],['Language','Англи ↔ монгол нэг товчоор'],['App color','Бүх апп багийн өнгөөр']];
 $('#feat').innerHTML=F.map((f,i)=>`<li><i>${String(i+1).padStart(2,'0')}</i><div><b>${f[0]}</b><span>${f[1]}</span></div></li>`).join('');
 
 // points economy
 const E=[['Өдрийн бонус','Өдөр бүр нэг удаа','+20'],['Ultimate 3v3','Хожвол +40, пенальтигаар хожвол +30','+40'],['3-Point Contest','Оноо ×3, 20+ бол нэмэлт +10','×3'],['Sports Quiz','Зөв хариулт бүр +10, бүгд зөв бол +20','+10'],['Өдрийн даалгавар','3 даалгавар, тус бүр','+20…50'],['Бооцоо таавал','50 тавиад','+200'],['Career лиг','Байрнаасаа хамаарч','≤200']];
-const Sp=[['Шууд тоглолт нээх','Нэг live тоглолт үзэх','−50'],['Бооцоо тавих','Хожих багаа сонгоно','−50'],['Point Shop','Оноо нэмж авах, тасалбар','дэлгүүр']];
+const Sp=[['Тоглолт шууд үзэх','Нэг тоглолтыг нээж үзэх','−50'],['Бооцоо тавих','Хожих багаа сонгоно','−50'],['Point Shop','Оноо нэмж авах, тасалбар','дэлгүүр']];
 const li=a=>a.map(x=>`<li><div><b>${x[0]}</b><span>${x[1]}</span></div><em>${x[2]}</em></li>`).join('');
 $('#earn').innerHTML=li(E);$('#spend').innerHTML=li(Sp);
 

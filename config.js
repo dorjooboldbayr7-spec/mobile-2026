@@ -5,4 +5,3 @@
 // true bol Login algasaj QR unshaad shuud Home ruu orno (server heregguy). Login ajilluulah bol false bolgono.
 export const SKIP_LOGIN = false;
 
-export const DEMO_MODE = true;

@@ -16,6 +16,8 @@ import { loadPrefs, savePrefs } from './prefs';
 import { currentUser, logout, resetPassword } from './auth';
 import * as api from './api';
 import { SKIP_LOGIN } from './config';
+import { loadLang, useLang } from './i18n';
+import { applyTheme, themeColorFor, loadThemeKey, onThemeChange } from './theme';
 
 export default function App() {
   // Apps bosoo; zuvhun Football toglolt hevtee bolno
@@ -30,20 +32,26 @@ export default function App() {
   const [notice, setNotice] = useState('');
   const [pub, setPub] = useState({ matches: [], highlights: [] }); // PUBLIC data (Login deer avsan)
   const [prefs, setPrefs] = useState(null); // durtai sport, bag
+  const lang = useLang(); // hel solihod dahin zurna
+  const [themeV, setThemeV] = useState(0); // bagiin ongo solihod dahin zurna
+  useEffect(() => onThemeChange(() => setThemeV((v) => v + 1)), []);
 
   // Nevtersnii daraa: songolt hiigeegui bol Onboarding, hiisen bol Home
   const enter = async (u) => {
     setUser(u);
     const p = await loadPrefs(u && u.id);
+    applyTheme(themeColorFor(await loadThemeKey(), p && p.teams)); // durtai bagiin ongo
     setPrefs(p);
     setScreen(p ? 'home' : 'onboard');
   };
 
   const afterSplash = async () => {
     if (SKIP_LOGIN) {
+      await loadLang();
       await enter({ name: 'Fan', guest: true });
       return;
     }
+    await loadLang(); // hadgalsan hel (en/mn)
     await api.loadBase(); // hadgalsan server hayag
     const u = await currentUser(); // PRIVATE: GET /api/me
     if (u) {
@@ -147,6 +155,7 @@ export default function App() {
         initial={prefs}
         onDone={async (p) => {
           await savePrefs(user && user.id, p);
+          applyTheme(themeColorFor(await loadThemeKey(), p && p.teams));
           setPrefs(p);
           setScreen('home');
         }}
@@ -163,7 +172,7 @@ export default function App() {
   return (
     <SafeAreaProvider>
       <StatusBar style="light" />
-      {content}
+      <React.Fragment key={lang + ':' + themeV}>{content}</React.Fragment>
     </SafeAreaProvider>
   );
 }

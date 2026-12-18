@@ -3,11 +3,11 @@ import React, { useState, useEffect } from 'react';
 import { View, Text, TouchableOpacity, StyleSheet, ActivityIndicator } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import { colors } from '../theme';
-import { addPoints, spendPoints, getWallet } from '../points';
+import { addPoints, spendPoints, getWallet, addHouse, getHouse } from '../points';
 import { fetchSummary } from '../liveSports';
-import { getProgress, todaysMissions, missionValue, markClaimed, levelOf, xpFor, BADGES, getPredictions, predict, resolvePrediction, PRED_WIN, PRED_EXACT, demoFinal, payoutOf } from '../progress';
+import { t as tx, getLang } from '../i18n';
+import { getProgress, todaysMissions, missionValue, markClaimed, levelOf, xpFor, BADGES, getPredictions, predict, resolvePrediction, BET_STAKE, BET_WIN, isRealGame, cancelPrediction } from '../progress';
 
-const STAKES = [0, 25, 50, 100, 200];
 
 const GOLD = '#F2B01E';
 const GREEN = '#2BD47D';
@@ -31,7 +31,7 @@ export function MissionsCard({ uid, onPoints, refresh }) {
     <View style={s.card}>
       <View style={s.head}>
         <Ionicons name="flag" size={18} color={GOLD} />
-        <Text style={s.title}>Daily missions</Text>
+        <Text style={s.title}>{tx('prog.missions')}</Text>
         <View style={s.lvlChip}><Text style={s.lvlChipT}>LV {lvl}</Text></View>
       </View>
       {list.map((m) => {
@@ -42,7 +42,7 @@ export function MissionsCard({ uid, onPoints, refresh }) {
           <View key={m.id} style={s.mRow}>
             <View style={[s.mIcon, done && { backgroundColor: 'rgba(43,212,125,0.18)' }]}><Ionicons name={m.icon} size={18} color={done ? GREEN : '#C9CDEE'} /></View>
             <View style={{ flex: 1, marginHorizontal: 10 }}>
-              <Text style={s.mText} numberOfLines={1}>{m.text}</Text>
+              <Text style={s.mText} numberOfLines={1}>{getLang() === 'mn' && m.mn ? m.mn : m.text}</Text>
               <View style={s.bar}><View style={[s.barFill, { width: (v / m.goal) * 100 + '%', backgroundColor: done ? GREEN : GOLD }]} /></View>
               <Text style={s.mSub}>{v}/{m.goal} · +{m.reward} pts</Text>
             </View>
@@ -50,7 +50,7 @@ export function MissionsCard({ uid, onPoints, refresh }) {
               <Ionicons name="checkmark-circle" size={26} color={GREEN} />
             ) : (
               <TouchableOpacity disabled={!done} onPress={() => claim(m)} style={[s.claim, !done && { backgroundColor: colors.border }]}>
-                <Text style={[s.claimT, !done && { color: colors.muted }]}>Claim</Text>
+                <Text style={[s.claimT, !done && { color: colors.muted }]}>{tx('prog.claim')}</Text>
               </TouchableOpacity>
             )}
           </View>
@@ -76,12 +76,12 @@ export function LevelBadges({ uid, refresh }) {
       <View style={s.head}>
         <View style={s.lvlBig}><Text style={s.lvlBigT}>{lvl}</Text></View>
         <View style={{ flex: 1, marginLeft: 12 }}>
-          <Text style={s.title}>Level {lvl}</Text>
+          <Text style={s.title}>{tx('prog.level', { n: lvl })}</Text>
           <View style={[s.bar, { height: 8 }]}><View style={[s.barFill, { width: ((p.xp - a) / (b - a)) * 100 + '%', backgroundColor: GOLD }]} /></View>
           <Text style={s.mSub}>{p.xp - a}/{b - a} XP · {p.c.games} games · {p.c.live} live</Text>
         </View>
       </View>
-      <Text style={[s.mText, { marginTop: 12, marginBottom: 8 }]}>Badges {n}/{BADGES.length}</Text>
+      <Text style={[s.mText, { marginTop: 12, marginBottom: 8 }]}>{tx('prog.badges')} {n}/{BADGES.length}</Text>
       <View style={s.badges}>
         {BADGES.map((bd) => {
           const on = !!p.badges[bd.id];
@@ -89,7 +89,7 @@ export function LevelBadges({ uid, refresh }) {
             <View key={bd.id} style={[s.badge, on && { borderColor: GOLD, backgroundColor: 'rgba(242,176,30,0.1)' }]}>
               <Ionicons name={on ? bd.icon : 'lock-closed'} size={22} color={on ? GOLD : colors.muted} />
               <Text style={[s.bName, !on && { color: colors.muted }]} numberOfLines={1}>{bd.name}</Text>
-              <Text style={s.bDesc} numberOfLines={2}>{bd.desc}</Text>
+              <Text style={s.bDesc} numberOfLines={2}>{getLang() === 'mn' && bd.mn ? bd.mn : bd.desc}</Text>
             </View>
           );
         })}
@@ -99,61 +99,83 @@ export function LevelBadges({ uid, refresh }) {
 }
 
 // ---------- Minii taamaglal (Profile) ----------
+const pickName = (pr) => {
+  const t = pr.pick === 'home' ? pr.game.home : pr.game.away;
+  return (t && t.abbr) || pr.pick;
+};
+const statusText = (pr) =>
+  pr.status === 'won' ? tx('pred.won', { n: pr.pts }) : pr.status === 'lost' ? tx('pred.lost', { n: pr.stake || BET_STAKE }) : pr.status === 'push' ? tx('pred.push', { n: pr.pts }) : tx('pred.pending');
+
 export function PredictionsList({ uid, onPoints }) {
   const [list, setList] = useState([]);
   const [busy, setBusy] = useState(false);
+  const [note, setNote] = useState('');
   const load = async () => setList(Object.values(await getPredictions(uid)).sort((a, b) => b.at - a.at).slice(0, 10));
   useEffect(() => {
     load();
   }, [uid]);
   const check = async () => {
     setBusy(true);
+    setNote('');
+    let waiting = 0;
     for (const pr of list.filter((x) => x.status === 'pending')) {
       try {
-        const fin = pr.game.demo ? demoFinal(pr) : (await fetchSummary(pr.game)).game;
+        if (!isRealGame(pr)) {
+          const back = await cancelPrediction(uid, pr.id);
+          if (back) {
+            const w = await addPoints(uid, back);
+            onPoints && onPoints(w.points);
+          }
+          continue;
+        }
+        const fin = (await fetchSummary(pr.game)).game;
+        if (fin.state !== 'post') waiting++;
         const res = await resolvePrediction(uid, { ...fin, id: pr.id });
         if (res && res.pts) {
           const w = await addPoints(uid, res.pts);
           onPoints && onPoints(w.points);
         }
+        if (res && res.status === 'lost') await addHouse(res.stake);
       } catch (e) {}
     }
     await load();
     setBusy(false);
+    if (waiting) setNote(tx('pred.notFinished', { n: waiting }));
   };
-  if (!list.length) return <Text style={s.empty}>Taamaglal alga. Udahgui boloh togloltyn huudas deer "Predict" hiine.</Text>;
+  if (!list.length) return <Text style={s.empty}>{tx('prog.noPredictions')}</Text>;
   return (
     <View style={s.card}>
       {list.map((pr) => (
         <View key={pr.id} style={s.pRow}>
           <View style={{ flex: 1 }}>
             <Text style={s.mText}>{pr.title}</Text>
-            <Text style={s.mSub}>{pr.league} · {pr.a}-{pr.h} ({pr.pick.toUpperCase()}){pr.stake ? ' · bet ' + pr.stake : ''}{pr.final ? ' · Final ' + pr.final : ''}</Text>
+            <Text style={s.mSub}>{pr.league} · {tx('pred.myPick')}: {pickName(pr)} · {pr.stake || BET_STAKE} pts{pr.final ? ' · ' + tx('pred.final', { s: pr.final }) : ''}</Text>
           </View>
-          <Text style={[s.pStat, { color: pr.status === 'won' ? GREEN : pr.status === 'lost' ? '#C9CDEE' : GOLD }]}>{pr.status === 'won' ? 'WON +' + pr.pts : pr.status === 'lost' ? (pr.refund ? 'REFUND +' + pr.refund : 'LOST') : 'PENDING'}</Text>
+          <Text style={[s.pStat, { color: pr.status === 'won' ? GREEN : pr.status === 'lost' ? '#FF8A8A' : pr.status === 'push' ? '#C9CDEE' : GOLD }]}>{statusText(pr)}</Text>
         </View>
       ))}
       {list.some((x) => x.status === 'pending') && (
         <TouchableOpacity style={s.checkBtn} disabled={busy} onPress={check}>
-          {busy ? <ActivityIndicator color="#05071A" /> : <Text style={s.claimT}>Check results{list.some((x) => x.status === 'pending' && x.game.demo) ? ' (demo: simulate)' : ''}</Text>}
+          {busy ? <ActivityIndicator color="#05071A" /> : <Text style={s.claimT}>{tx('prog.checkResults')}</Text>}
         </TouchableOpacity>
       )}
+      {!!note && <Text style={[s.empty, { marginTop: 8 }]}>{note}</Text>}
     </View>
   );
 }
 
-// ---------- Togloltyn huudas: taamaglal ----------
+// ---------- Togloltyn huudas: bootsoo ----------
+// Ali bag hojihiig songoj 50 onoo tavina. Hojvol 200, hojigdvol 50 ni apps-iin huraamj.
 export function PredictCard({ uid, game, onPoints }) {
   const [pr, setPr] = useState(null);
   const [pick, setPick] = useState(null);
-  const [h, setH] = useState(0);
-  const [a, setA] = useState(0);
-  const [msg, setMsg] = useState('');
-  const [stake, setStake] = useState(0);
+  const [msg, setMsg] = useState(null);
   const [bal, setBal] = useState(0);
+  const [house, setHouse] = useState(0);
   useEffect(() => {
     (async () => {
       setBal((await getWallet(uid)).points);
+      setHouse(await getHouse());
       let x = (await getPredictions(uid))[game.id] || null;
       // duussan bol shalgana
       if (x && x.status === 'pending' && game.state === 'post') {
@@ -164,94 +186,62 @@ export function PredictCard({ uid, game, onPoints }) {
             const w = await addPoints(uid, r.pts);
             onPoints && onPoints(w.points);
           }
+          if (r.status === 'lost') setHouse(await addHouse(r.stake));
         }
       }
       setPr(x);
-      if (x) {
-        setPick(x.pick);
-        setH(x.h);
-        setA(x.a);
-        setStake(x.stake || 0);
-      }
+      if (x) setPick(x.pick);
     })();
   }, [uid, game.id, game.state]);
   if (game.state !== 'pre' && !pr) return null;
-  const big = game.sport === 'basketball' ? 10 : 1; // sagsand 10-aar nemne
-  const Step = ({ v, set, t }) => (
-    <View style={{ alignItems: 'center' }}>
-      <Text style={s.mSub}>{t}</Text>
-      <View style={s.step}>
-        <TouchableOpacity disabled={game.state !== 'pre'} onPress={() => set(Math.max(0, v - big))} style={s.stepB}><Ionicons name="remove" size={16} color="#fff" /></TouchableOpacity>
-        <Text style={s.stepT}>{v}</Text>
-        <TouchableOpacity disabled={game.state !== 'pre'} onPress={() => set(v + big)} style={s.stepB}><Ionicons name="add" size={16} color="#fff" /></TouchableOpacity>
-      </View>
-    </View>
-  );
+
+  const locked = !!pr; // neg l udaa tavina
   const save = async () => {
-    if (!pick) return setMsg('Hen hojihoo songo');
-    // umnuh stake-iig butsaaj, shineg tavina
-    const old = pr && pr.status === 'pending' ? pr.stake || 0 : 0;
-    if (old) await addPoints(uid, old);
-    if (stake) {
-      const r = await spendPoints(uid, stake);
-      if (!r.ok) {
-        if (old) await spendPoints(uid, old);
-        setBal(r.wallet.points);
-        return setMsg('Point hurehgui: ' + r.wallet.points + ' pts bii');
-      }
-      setBal(r.wallet.points);
-      onPoints && onPoints(r.wallet.points);
-    } else {
-      const w = await getWallet(uid);
-      setBal(w.points);
-      onPoints && onPoints(w.points);
-    }
-    const x = await predict(uid, game, pick, h, a, stake);
+    if (!pick) return setMsg({ t: tx('pred.pickWinner'), ok: false });
+    const r = await spendPoints(uid, BET_STAKE);
+    setBal(r.wallet.points);
+    if (!r.ok) return setMsg({ t: tx('pred.notEnough', { n: r.wallet.points }), ok: false });
+    onPoints && onPoints(r.wallet.points);
+    const x = await predict(uid, game, pick, BET_STAKE);
     setPr(x);
-    setMsg(stake ? 'Bet ' + stake + ' pts! Hojvol +' + payoutOf(pick, stake) + ', hojigdvol ' + stake + ' butsaana' : 'Saved! Zuv bol +' + PRED_WIN + ', yag onoo bol +' + PRED_EXACT);
+    setMsg({ t: tx('pred.betSaved', { s: BET_STAKE, w: BET_WIN }), ok: true });
   };
   const opts = [
-    ['away', game.away.abbr || 'Away'],
-    ['draw', 'Draw'],
-    ['home', game.home.abbr || 'Home'],
+    ['away', game.away.abbr || 'Away', game.away.logo],
+    ['home', game.home.abbr || 'Home', game.home.logo],
   ];
   return (
     <View style={[s.card, { marginHorizontal: 16, marginBottom: 12 }]}>
       <View style={s.head}>
         <Ionicons name="analytics" size={18} color={GOLD} />
-        <Text style={s.title}>Predict & Bet</Text>
-        {pr && pr.status !== 'pending' && <Text style={[s.pStat, { marginLeft: 'auto', color: pr.status === 'won' ? GREEN : '#FF8A8A' }]}>{pr.status === 'won' ? (pr.exact ? 'EXACT! ' : 'WIN ') + '+' + pr.pts : pr.refund ? 'REFUND +' + pr.refund : 'LOST'}</Text>}
+        <Text style={s.title}>{tx('pred.title')}</Text>
+        {pr && <Text style={[s.pStat, { marginLeft: 'auto', color: pr.status === 'won' ? GREEN : pr.status === 'lost' ? '#FF8A8A' : pr.status === 'push' ? '#C9CDEE' : GOLD }]}>{statusText(pr)}</Text>}
       </View>
-      <View style={{ flexDirection: 'row', gap: 8, marginTop: 10 }}>
+      <Text style={[s.mSub, { marginTop: 6 }]}>{tx('pred.rule', { s: BET_STAKE, w: BET_WIN })}</Text>
+      <View style={{ flexDirection: 'row', gap: 10, marginTop: 10 }}>
         {opts.map(([k, l]) => (
-          <TouchableOpacity key={k} disabled={game.state !== 'pre'} onPress={() => setPick(k)} style={[s.opt, pick === k && { borderColor: GOLD, backgroundColor: 'rgba(242,176,30,0.15)' }]}>
-            <Text style={[s.optT, pick === k && { color: GOLD }]}>{l}</Text>
+          <TouchableOpacity key={k} disabled={locked || game.state !== 'pre'} onPress={() => setPick(k)} style={[s.opt, { height: 48 }, pick === k && { borderColor: GOLD, backgroundColor: 'rgba(242,176,30,0.15)' }]}>
+            <Text style={[s.optT, { fontSize: 16 }, pick === k && { color: GOLD }]}>{l}</Text>
+            {pick === k && <Text style={[s.mSub, { color: GOLD, marginTop: 0 }]}>{tx('pred.wins')}</Text>}
           </TouchableOpacity>
         ))}
       </View>
-      <View style={{ flexDirection: 'row', justifyContent: 'space-around', marginTop: 12 }}>
-        <Step v={a} set={setA} t={game.away.abbr} />
-        <Step v={h} set={setH} t={game.home.abbr} />
-      </View>
-      {game.state === 'pre' && (
+      {game.state === 'pre' && !locked && (
         <>
-          <Text style={[s.mSub, { marginTop: 12 }]}>Bet points (aldahgui! hojigdvol butsaana) · Tanid {bal} pts</Text>
-          <View style={{ flexDirection: 'row', gap: 6, marginTop: 6 }}>
-            {STAKES.map((v) => (
-              <TouchableOpacity key={v} onPress={() => setStake(v)} style={[s.stake, stake === v && { borderColor: GOLD, backgroundColor: 'rgba(242,176,30,0.15)' }]}>
-                <Text style={[s.stakeT, stake === v && { color: GOLD }]}>{v ? v : 'Free'}</Text>
-              </TouchableOpacity>
-            ))}
-          </View>
-          {!!pick && <Text style={[s.mSub, { color: GREEN, marginTop: 6 }]}>Hojvol +{stake ? payoutOf(pick, stake) : PRED_WIN} pts{pick === 'draw' && stake ? ' (draw x3)' : stake ? ' (x2)' : ''} · Yag onoo +{PRED_EXACT} bonus · Hojigdvol {stake ? stake + ' butsaana' : '0'}</Text>}
+          <Text style={[s.mSub, { marginTop: 10 }]}>{tx('pred.balance', { n: bal })}</Text>
+          <TouchableOpacity style={s.checkBtn} onPress={save}>
+            <Text style={s.claimT}>{tx('pred.place', { n: BET_STAKE })}</Text>
+          </TouchableOpacity>
         </>
       )}
-      {game.state === 'pre' ? (
-        <TouchableOpacity style={s.checkBtn} onPress={save}><Text style={s.claimT}>{pr ? 'Update bet' : stake ? 'Place bet · ' + stake + ' pts' : 'Predict · free'}</Text></TouchableOpacity>
-      ) : (
-        <Text style={[s.mSub, { textAlign: 'center', marginTop: 10 }]}>{pr && pr.final ? 'Final: ' + pr.final : 'Togloom yavagdaj baina'}</Text>
+      {game.state === 'pre' && locked && pr.status === 'pending' && (
+        <Text style={[s.mSub, { textAlign: 'center', marginTop: 10, color: GOLD }]}>{tx('pred.placed', { t: pickName(pr), w: BET_WIN })}</Text>
       )}
-      {!!msg && <Text style={[s.mSub, { textAlign: 'center', marginTop: 8, color: GREEN }]}>{msg}</Text>}
+      {game.state !== 'pre' && (
+        <Text style={[s.mSub, { textAlign: 'center', marginTop: 10 }]}>{pr && pr.final ? tx('pred.final', { s: pr.final }) : tx('pred.inProgress')}</Text>
+      )}
+      {!!msg && <Text style={[s.mSub, { textAlign: 'center', marginTop: 8, color: msg.ok ? GREEN : '#FF8A8A' }]}>{msg.t}</Text>}
+      <Text style={[s.mSub, { textAlign: 'center', marginTop: 8 }]}>{tx('pred.house', { n: house.toLocaleString() })}</Text>
     </View>
   );
 }

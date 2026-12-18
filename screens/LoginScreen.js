@@ -55,7 +55,7 @@ export default function LoginScreen({ onBack, onSuccess, onSignUp, onForgot, onN
     if (r.error === 'unverified') {
       const c = await sendCode(id);
       if (c.error) return setErr(c.error);
-      return onNeedVerify(id, c.demoCode);
+      return onNeedVerify(id, c.shownCode);
     }
     if (r.error) return setErr(r.error);
     onSuccess(r.user);

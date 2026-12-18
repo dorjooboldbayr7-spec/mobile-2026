@@ -12,7 +12,8 @@ import * as SkeletonUtils from 'three/examples/jsm/utils/SkeletonUtils.js';
 import { buildPitch, makePlayer, posePlayer, makeBall, toX } from '../football3d';
 import { b64ToBuffer, loadXbot, makeXPlayer, updateXPlayer } from '../footballX';
 import XBOT from '../xbotData';
-import { sfxInit, play, crowd, sfxStop } from '../sfx';
+import { sfxInit, play, crowd, sfxStop, voice } from '../sfx';
+import GoalCelebration from '../components/GoalCelebration';
 import { RESTART_TEXT } from './FootballMatch';
 
 const hex = (c) => parseInt(c.replace('#', ''), 16);
@@ -28,7 +29,6 @@ export default function FootballMatch3D({ home, away, level, onQuit, onEnd, onEr
   const [comm, setComm] = useState({ text: 'Welcome to the match!', t: 0 });
   const [goal, setGoal] = useState(null);
   const [banner, setBanner] = useState(null);
-  const goalAnim = useRef(new Animated.Value(0)).current;
   const bannerAnim = useRef(new Animated.Value(0)).current;
   const input = useRef({ jx: 0, jy: 0, pass: false, shootDown: false, shootUp: false, tackle: false, sw: false, sprint: false }).current;
   const g3 = useRef({ ready: false }).current; // three.js obektuud
@@ -66,9 +66,11 @@ export default function FootballMatch3D({ home, away, level, onQuit, onEnd, onEr
     ScreenOrientation.lockAsync(ScreenOrientation.OrientationLock.LANDSCAPE).catch(() => {});
     sfxInit();
     crowd(true, 0.3);
+    const vo = setTimeout(() => voice('kickoff'), 900);
     const sub = AppState.addEventListener('change', (st) => st !== 'active' && setPaused(true));
     return () => {
       sub.remove();
+      clearTimeout(vo);
       sfxStop();
       ScreenOrientation.lockAsync(ScreenOrientation.OrientationLock.PORTRAIT_UP).catch(() => {});
       g3.stop && g3.stop();
@@ -81,10 +83,8 @@ export default function FootballMatch3D({ home, away, level, onQuit, onEnd, onEr
     const nm = p ? p.name : '';
     if (e.type === 'goal') {
       setGoal(e);
-      goalAnim.setValue(0);
-      Animated.spring(goalAnim, { toValue: 1, friction: 5, tension: 50, useNativeDriver: true }).start();
       play('cheer', e.team === 0 ? 1 : 0.6);
-      if (e.team === 0) buzz([0, 80, 60, 160]);
+      setTimeout(() => voice('goal', { force: true }), 250);
       const sc = e.scorer !== null ? s.players[e.scorer] : null;
       say(sc ? 'GOOOAL! ' + sc.full + ' finds the net! ' + s.score[0] + '-' + s.score[1] : 'GOAL! ' + teams[e.team].name + ' score!');
       const tg = s.t;
@@ -103,9 +103,11 @@ export default function FootballMatch3D({ home, away, level, onQuit, onEnd, onEr
     else if (e.type === 'save' || e.type === 'post' || e.type === 'bar') play('ooh', 0.9);
     if (e.type === 'save' && p) {
       say('What a save by ' + nm + '!');
+      voice('save');
       pop('SAVE!', p, '#7FD3FF');
     } else if (e.type === 'post') {
       say('Off the post! So close!');
+      voice('post');
       pop('POST!', null, '#FFD34D');
     } else if (e.type === 'bar') say('Over the bar!');
     else if (e.type === 'tackle' && p) {
@@ -118,14 +120,21 @@ export default function FootballMatch3D({ home, away, level, onQuit, onEnd, onEr
       play('whistle', 0.8);
       say('Foul by ' + nm + (e.card ? ' - yellow card!' : '.'));
       pop('FOUL!', p, '#FFD34D');
-      if (e.card) setTimeout(() => showBanner('YELLOW CARD', p.name, '#FFD34D'), 50);
+      if (e.card) {
+        setTimeout(() => showBanner('YELLOW CARD', p.name, '#FFD34D'), 50);
+        voice('yellow', { force: true });
+      }
     } else if (e.type === 'restart') {
       const t = teams[e.team];
       showBanner(RESTART_TEXT[e.kind], t.name, e.kind === 'penalty' ? '#FF4D6A' : t.color);
       if (e.kind === 'corner') say('Corner kick for ' + t.name + '.');
-      if (e.kind === 'penalty') say('PENALTY! The referee points to the spot!');
+      if (e.kind === 'penalty') {
+        say('PENALTY! The referee points to the spot!');
+        voice('penalty', { force: true });
+      }
     } else if (e.type === 'halftime' || e.type === 'whistle') {
       play('whistleEnd', 0.8);
+      voice(e.type === 'halftime' ? 'halftime' : 'fulltime', { force: true });
       if (e.type === 'halftime') showBanner('HALF TIME', home.short + ' ' + s.score[0] + ' - ' + s.score[1] + ' ' + away.short, '#fff');
       say(e.type === 'halftime' ? 'Half time. ' + s.score[0] + '-' + s.score[1] : 'Full time! ' + s.score[0] + '-' + s.score[1]);
     }
@@ -498,23 +507,7 @@ export default function FootballMatch3D({ home, away, level, onQuit, onEnd, onEr
           </>
         )}
         {goal && !rp && (
-          <View style={st.dim} pointerEvents="none">
-            <Animated.View style={{ flexDirection: 'row', alignItems: 'center', transform: [{ scale: goalAnim.interpolate({ inputRange: [0, 1], outputRange: [0.4, 1] }) }] }}>
-              {scorer && (
-                <View style={{ alignItems: 'center', marginRight: 18 }}>
-                  <View style={[st.gPhoto, { borderColor: teams[goal.team].color }]}>
-                    {scorer.photo ? <Image source={scorer.photo} style={{ width: '100%', height: '100%' }} /> : <Text style={{ color: '#fff', fontSize: 30, fontWeight: '900' }}>{scorer.name.slice(0, 2).toUpperCase()}</Text>}
-                  </View>
-                  <View style={[st.celeb, { backgroundColor: teams[goal.team].color }]}><Text style={st.celebT}>{scorer.celeb}</Text></View>
-                </View>
-              )}
-              <View>
-                <Text style={[st.goalT, { color: goal.team === 0 ? '#fff' : '#FFB3BF' }]}>GOAL!</Text>
-                <Text style={st.sub}>{goal.own ? 'Own goal' : scorer ? scorer.full : teams[goal.team].name}</Text>
-                <Text style={[st.sub, { fontSize: 20 }]}>{s.score[0]} - {s.score[1]}</Text>
-              </View>
-            </Animated.View>
-          </View>
+          <GoalCelebration team={goal.team} teams={teams} scorer={scorer} own={goal.own} score={s.score} mine={goal.team === 0} />
         )}
         {(s.phase === 'half' || s.phase === 'end') && (
           <View style={st.dim} pointerEvents="none">

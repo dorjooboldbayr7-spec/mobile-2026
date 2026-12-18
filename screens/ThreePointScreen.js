@@ -669,7 +669,7 @@ const hs = StyleSheet.create({
 // ---------- Zaavar: ingej toglono ----------
 function Tutorial({ p, onStart, onBack }) {
   const [step, setStep] = useState(0);
-  const demo = useRef(new Animated.Value(0)).current;
+  const meterAnim = useRef(new Animated.Value(0)).current;
   const { c, h } = zoneOf(p.rating);
   const MH = 170;
 
@@ -677,15 +677,15 @@ function Tutorial({ p, onStart, onBack }) {
   useEffect(() => {
     const loop = Animated.loop(
       Animated.sequence([
-        Animated.timing(demo, { toValue: c, duration: p.speed * c, easing: Easing.linear, useNativeDriver: false }),
+        Animated.timing(meterAnim, { toValue: c, duration: p.speed * c, easing: Easing.linear, useNativeDriver: false }),
         Animated.delay(900),
-        Animated.timing(demo, { toValue: 0, duration: 1, useNativeDriver: false }),
+        Animated.timing(meterAnim, { toValue: 0, duration: 1, useNativeDriver: false }),
         Animated.delay(300),
       ])
     );
     loop.start();
     return () => loop.stop();
-  }, [demo, c, p.speed]);
+  }, [meterAnim, c, p.speed]);
 
   const STEPS = [
     { icon: 'hand-left', title: 'HOLD TO SHOOT', text: 'Delgetsiin hamaagui hesgiig daraad barina. Zuun taliin meter dooroos deesh duurne.' },
@@ -707,9 +707,9 @@ function Tutorial({ p, onStart, onBack }) {
           <View style={{ flexDirection: 'row', alignItems: 'center', marginVertical: 14, gap: 18 }}>
             <View style={[hud.meter, { height: MH, width: 26 }]}>
               <LinearGradient colors={['#2BD47D', '#C8E04A', '#F2B01E', '#F26B1D', '#E5384F']} style={FILL} />
-              <Animated.View style={{ position: 'absolute', left: 0, right: 0, top: 0, backgroundColor: 'rgba(5,7,26,0.88)', height: demo.interpolate({ inputRange: [0, 1], outputRange: [MH, 0] }) }} />
+              <Animated.View style={{ position: 'absolute', left: 0, right: 0, top: 0, backgroundColor: 'rgba(5,7,26,0.88)', height: meterAnim.interpolate({ inputRange: [0, 1], outputRange: [MH, 0] }) }} />
               <View style={[hud.zone, { bottom: (c - h) * MH, height: h * 2 * MH }]} />
-              <Animated.View style={[hud.marker, { backgroundColor: '#fff', bottom: demo.interpolate({ inputRange: [0, 1], outputRange: [0, MH - 4] }) }]} />
+              <Animated.View style={[hud.marker, { backgroundColor: '#fff', bottom: meterAnim.interpolate({ inputRange: [0, 1], outputRange: [0, MH - 4] }) }]} />
             </View>
             <View style={{ alignItems: 'center' }}>
               <Ionicons name={step === 0 ? 'finger-print' : 'checkmark-circle'} size={64} color={step === 0 ? '#fff' : GREEN} />

@@ -32,13 +32,13 @@ export const xpFor = (lvl) => (100 * lvl * (lvl - 1)) / 2;
 
 // ---- Daalgavar (odor bur 3-yg songono) ----
 export const MISSIONS = [
-  { id: 'live1', text: 'Watch 1 live match', ev: 'live', goal: 1, reward: 30, icon: 'tv' },
-  { id: 'quiz5', text: 'Get 5 correct answers in Quiz', ev: 'quiz', goal: 5, reward: 30, icon: 'help-circle' },
-  { id: '3pt20', text: 'Score 20+ in 3-Point Contest', ev: '3pt', goal: 20, max: true, reward: 40, icon: 'basketball' },
-  { id: 'fb2', text: 'Score 2 goals in Ultimate 3v3', ev: 'goals', goal: 2, reward: 40, icon: 'football' },
-  { id: 'fbwin', text: 'Win an Ultimate 3v3 match', ev: 'fbwin', goal: 1, reward: 50, icon: 'trophy' },
-  { id: 'pred1', text: 'Make 1 match prediction', ev: 'predict', goal: 1, reward: 20, icon: 'analytics' },
-  { id: 'play3', text: 'Play 3 games', ev: 'games', goal: 3, reward: 30, icon: 'game-controller' },
+  { id: 'live1', text: 'Watch 1 live match', mn: '1 шууд тоглолт үзэх', ev: 'live', goal: 1, reward: 30, icon: 'tv' },
+  { id: 'quiz5', text: 'Get 5 correct answers in Quiz', mn: 'Quiz-д 5 зөв хариулт өгөх', ev: 'quiz', goal: 5, reward: 30, icon: 'help-circle' },
+  { id: '3pt20', text: 'Score 20+ in 3-Point Contest', mn: '3-Point Contest-д 20+ оноо авах', ev: '3pt', goal: 20, max: true, reward: 40, icon: 'basketball' },
+  { id: 'fb2', text: 'Score 2 goals in Ultimate 3v3', mn: 'Ultimate 3v3-т 2 гоол оруулах', ev: 'goals', goal: 2, reward: 40, icon: 'football' },
+  { id: 'fbwin', text: 'Win an Ultimate 3v3 match', mn: 'Ultimate 3v3-т хожих', ev: 'fbwin', goal: 1, reward: 50, icon: 'trophy' },
+  { id: 'pred1', text: 'Make 1 match prediction', mn: '1 тоглолтын таамаг хийх', ev: 'predict', goal: 1, reward: 20, icon: 'analytics' },
+  { id: 'play3', text: 'Play 3 games', mn: '3 тоглоом тоглох', ev: 'games', goal: 3, reward: 30, icon: 'game-controller' },
 ];
 export function todaysMissions() {
   const d = today();
@@ -52,14 +52,14 @@ export function todaysMissions() {
 
 // ---- Medal ----
 export const BADGES = [
-  { id: 'first_goal', name: 'First Goal', desc: '3v3-d anhnii gol', icon: 'football', test: (c) => c.goals >= 1 },
-  { id: 'hat_trick', name: 'Hat-trick', desc: 'Neg toglooltod 3 gol', icon: 'flame', test: (c) => c.hat >= 1 },
-  { id: 'sharp', name: 'Sharpshooter', desc: '3-Point-d 25+ onoo', icon: 'basketball', test: (c) => c.best3pt >= 25 },
-  { id: 'live_fan', name: 'Live Fan', desc: '5 live uzsen', icon: 'tv', test: (c) => c.live >= 5 },
-  { id: 'oracle', name: 'Oracle', desc: '3 zuv taamaglal', icon: 'eye', test: (c) => c.predictOk >= 3 },
-  { id: 'quiz_master', name: 'Quiz Master', desc: '50 zuv hariult', icon: 'school', test: (c) => c.quizRight >= 50 },
-  { id: 'champion', name: 'Champion', desc: '10 udaa 3v3 hojson', icon: 'trophy', test: (c) => c.fbWins >= 10 },
-  { id: 'collector', name: 'Collector', desc: '5 pack neesen', icon: 'albums', test: (c) => c.packs >= 5 },
+  { id: 'first_goal', name: 'First Goal', desc: 'First goal in 3v3', mn: '3v3-т анхны гоол', icon: 'football', test: (c) => c.goals >= 1 },
+  { id: 'hat_trick', name: 'Hat-trick', desc: '3 goals in one match', mn: 'Нэг тоглолтод 3 гоол', icon: 'flame', test: (c) => c.hat >= 1 },
+  { id: 'sharp', name: 'Sharpshooter', desc: '25+ in 3-Point Contest', mn: '3-Point-д 25+ оноо', icon: 'basketball', test: (c) => c.best3pt >= 25 },
+  { id: 'live_fan', name: 'Live Fan', desc: 'Watched 5 live games', mn: '5 шууд тоглолт үзсэн', icon: 'tv', test: (c) => c.live >= 5 },
+  { id: 'oracle', name: 'Oracle', desc: '3 correct predictions', mn: '3 зөв таамаг', icon: 'eye', test: (c) => c.predictOk >= 3 },
+  { id: 'quiz_master', name: 'Quiz Master', desc: '50 correct answers', mn: '50 зөв хариулт', icon: 'school', test: (c) => c.quizRight >= 50 },
+  { id: 'champion', name: 'Champion', desc: 'Won 3v3 10 times', mn: '3v3-т 10 удаа хожсон', icon: 'trophy', test: (c) => c.fbWins >= 10 },
+  { id: 'collector', name: 'Collector', desc: 'Opened 5 packs', mn: '5 pack нээсэн', icon: 'albums', test: (c) => c.packs >= 5 },
 ];
 
 // Uil yavdal burtgene. Shine medaliudyg butsaana.
@@ -146,17 +146,18 @@ async function savePred(uid, all) {
   } catch (e) {}
 }
 // pick: 'home' | 'draw' | 'away', h/a: taamaglasan onoo, stake: tavisan point (aldahgui)
-export async function predict(uid, g, pick, h, a, stake = 0) {
+export async function predict(uid, g, pick, stake = BET_STAKE) {
   const all = await getPredictions(uid);
   const first = !all[g.id];
-  all[g.id] = { id: g.id, pick, h, a, stake, at: Date.now(), title: g.away.abbr + ' @ ' + g.home.abbr, league: g.league, date: g.date, game: { id: g.id, eventId: g.eventId, path: g.path, league: g.league, sport: g.sport, demo: g.demo, home: g.home, away: g.away, date: g.date, state: g.state }, status: 'pending' };
+  all[g.id] = { id: g.id, pick, stake, at: Date.now(), title: g.away.abbr + ' @ ' + g.home.abbr, league: g.league, date: g.date, game: { id: g.id, eventId: g.eventId, path: g.path, league: g.league, sport: g.sport, home: g.home, away: g.away, date: g.date, state: g.state }, status: 'pending' };
   await savePred(uid, all);
   if (first) await track(uid, 'predict');
   return all[g.id];
 }
-export const PRED_WIN = 30;
-export const PRED_EXACT = 100;
-// Duussan togloltoor shalgana. { pts } butsaana (0 = buruu)
+// Bootsoo: ali bag hojihiig taana. 50 onoo tavina -> hojvol 200, hojigdvol 50 ni apps-iin huraamj
+export const BET_STAKE = 50;
+export const BET_WIN = 200;
+// Duussan togloltoor shalgana. pts = hereglegchid ogoh onoo, lost bol stake ni huraamj ruu
 export async function resolvePrediction(uid, game) {
   const all = await getPredictions(uid);
   const pr = all[game.id];
@@ -165,28 +166,32 @@ export async function resolvePrediction(uid, game) {
   const as = parseInt(game.away.score, 10);
   if (isNaN(hs) || isNaN(as)) return null;
   const res = hs > as ? 'home' : hs < as ? 'away' : 'draw';
-  const exact = pr.h === hs && pr.a === as;
-  const right = pr.pick === res;
-  const stake = pr.stake || 0;
-  // Hojvol: stake x2 (tentsee x3) + bonus. Hojigdvol: stake-ee butsaaj avna (aldahgui)
-  const pts = right ? stake * (res === 'draw' ? 3 : 2) + (exact ? PRED_EXACT : PRED_WIN) : stake;
-  pr.status = right ? 'won' : 'lost';
+  const stake = pr.stake || BET_STAKE;
   pr.final = as + '-' + hs;
-  pr.pts = pts;
-  pr.refund = right ? 0 : stake;
-  pr.exact = exact;
+  if (res === 'draw') {
+    // Tentsvel hen ch hojoogui: onoog ni butsaana
+    pr.status = 'push';
+    pr.pts = stake;
+  } else if (pr.pick === res) {
+    pr.status = 'won';
+    pr.pts = BET_WIN;
+  } else {
+    pr.status = 'lost';
+    pr.pts = 0;
+  }
+  pr.stake = stake;
   await savePred(uid, all);
-  if (right) await track(uid, 'predictOk');
+  if (pr.status === 'won') await track(uid, 'predictOk');
   return pr;
 }
 
-// DEMO: huuramch (demo) togloltyn ur dung simulyatsi hiine
-export function demoFinal(pr) {
-  let h = 7;
-  for (let i = 0; i < pr.id.length; i++) h = (h * 31 + pr.id.charCodeAt(i)) >>> 0;
-  const basket = pr.game.sport === 'basketball';
-  const a = basket ? 95 + (h % 30) : h % 4;
-  const b = basket ? 95 + ((h >> 5) % 30) : (h >> 3) % 4;
-  return { ...pr.game, id: pr.id, state: 'post', away: { ...pr.game.away, score: String(a) }, home: { ...pr.game.home, score: String(b) } };
+// Bodit bish (huuchin huuramch) togloltond tavisan bootsoog tsutsalna: onoog ni butsaana.
+export const isRealGame = (pr) => !!(pr && pr.game && !pr.game.demo && !pr.game.fake && !String(pr.id).includes(':next'));
+export async function cancelPrediction(uid, id) {
+  const all = await getPredictions(uid);
+  const pr = all[id];
+  if (!pr || pr.status !== 'pending') return 0;
+  delete all[id];
+  await savePred(uid, all);
+  return pr.stake || BET_STAKE;
 }
-export const payoutOf = (pick, stake) => stake * (pick === 'draw' ? 3 : 2) + PRED_WIN;

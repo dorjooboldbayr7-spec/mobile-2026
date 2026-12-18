@@ -1,4 +1,4 @@
-// Point Shop: point 2 argaar - togloom toglozh (Games) esvel tulbur tulj (DEMO) avna.
+// Point Shop: point 2 argaar - togloom toglozh (Games) esvel tulbur tulj avna (jinhene mungu tatahgui).
 // Point-oor: LIVE togloltyg uzne.
 import React, { useState, useEffect, useRef } from 'react';
 import { View, Text, TouchableOpacity, ScrollView, StyleSheet, Modal, ActivityIndicator, Animated, Easing } from 'react-native';
@@ -46,7 +46,7 @@ export default function PointShopScreen({ uid, onBack, onChange, onPlayGames }) 
 
   const pay = async () => {
     setPaying(true);
-    await new Promise((r) => setTimeout(r, 1500)); // demo: "shalgaj baina"
+    await new Promise((r) => setTimeout(r, 1500)); // "shalgaj baina"
     const w = await buyPack(uid, pack, method);
     setPaying(false);
     const p = pack;
@@ -112,10 +112,10 @@ export default function PointShopScreen({ uid, onBack, onChange, onPlayGames }) 
             </TouchableOpacity>
           ))}
         </View>
-        <Text style={s.note}>Demo tulbur · jinhene mungu tatahgui. Point-oor LIVE togloltyg uzne.</Text>
+        <Text style={s.note}>Jinhene mungu tatahgui. Point-oor LIVE togloltyg uzne.</Text>
       </ScrollView>
 
-      {/* Tulbur (DEMO) */}
+      {/* Tulbur */}
       <Modal visible={!!pack} animationType="slide" transparent onRequestClose={() => !paying && setPack(null)}>
         <View style={s.backdrop}>
           <TouchableOpacity style={{ flex: 1 }} disabled={paying} onPress={() => setPack(null)} />
@@ -144,7 +144,7 @@ export default function PointShopScreen({ uid, onBack, onChange, onPlayGames }) 
               <TouchableOpacity disabled={paying} onPress={pay} style={[s.payBtn, paying && { opacity: 0.8 }]}>
                 {paying ? <ActivityIndicator color="#05071A" /> : <><Ionicons name="lock-closed" size={16} color="#05071A" /><Text style={s.payT}>Pay {money(pack.price)}</Text></>}
               </TouchableOpacity>
-              <Text style={s.note}>Demo tulbur · jinhene mungu tatahgui</Text>
+              <Text style={s.note}>Jinhene mungu tatahgui</Text>
             </View>
           )}
         </View>

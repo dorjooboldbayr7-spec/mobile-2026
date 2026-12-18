@@ -8,7 +8,7 @@ export default function VerifyScreen({ id, mode, initialCode, onBack, onVerified
   const [code, setCode] = useState('');
   const [err, setErr] = useState('');
   const [left, setLeft] = useState(30);
-  const [demo, setDemo] = useState(initialCode || null);
+  const [shown, setShown] = useState(initialCode || null);
   const [busy, setBusy] = useState(false);
   const ref = useRef(null);
   const via = kind(id) === 'email' ? 'email' : 'utas';
@@ -45,7 +45,7 @@ export default function VerifyScreen({ id, mode, initialCode, onBack, onVerified
     if (left > 0) return;
     const r = await sendCode(id);
     if (r.error) return setErr(r.error);
-    setDemo(r.demoCode || null);
+    setShown(r.shownCode || null);
     setLeft(30);
     setErr('');
     setCode('');
@@ -55,10 +55,10 @@ export default function VerifyScreen({ id, mode, initialCode, onBack, onVerified
     <Shell onBack={onBack}>
       <Title title="Verify code" sub={'We sent a 6-digit code to your ' + via + ': ' + id} />
 
-      {!!demo && (
-        <View style={s.demo}>
-          <Text style={s.demoT}>DEMO: SMS/email service holbogdoogui tul code-iig end haruullaa</Text>
-          <Text style={s.demoC}>{demo}</Text>
+      {!!shown && (
+        <View style={s.codeBox}>
+          <Text style={s.codeT}>SMS/email service holbogdoogui tul code-iig end haruullaa</Text>
+          <Text style={s.codeC}>{shown}</Text>
         </View>
       )}
 
@@ -94,11 +94,11 @@ export default function VerifyScreen({ id, mode, initialCode, onBack, onVerified
 }
 
 const s = StyleSheet.create({
-  demo: { backgroundColor: 'rgba(91,91,240,0.15)', borderColor: colors.primary, borderWidth: 1, borderRadius: 14, padding: 12, marginTop: 6, alignItems: 'center' },
-  demoT: { color: '#C9CDEE', fontSize: 12, textAlign: 'center' },
-  demoC: { color: '#fff', fontSize: 28, fontWeight: '800', letterSpacing: 6, marginTop: 4 },
+  codeBox: { backgroundColor: 'rgba(91,91,240,0.15)', borderColor: colors.primary, borderWidth: 1, borderRadius: 14, padding: 12, marginTop: 6, alignItems: 'center' },
+  codeT: { color: '#C9CDEE', fontSize: 12, textAlign: 'center' },
+  codeC: { color: '#fff', fontSize: 28, fontWeight: '800', letterSpacing: 6, marginTop: 4 },
   boxes: { flexDirection: 'row', justifyContent: 'space-between', marginTop: 22 },
   box: { width: 46, height: 56, borderRadius: 12, backgroundColor: colors.card, borderWidth: 1, borderColor: colors.border, alignItems: 'center', justifyContent: 'center' },
   digit: { color: '#fff', fontSize: 24, fontWeight: '700' },
   hidden: { position: 'absolute', left: 0, right: 0, top: 0, bottom: 0, opacity: 0 },
-});
+});

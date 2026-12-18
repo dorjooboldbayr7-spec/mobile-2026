@@ -1,11 +1,11 @@
 // server.js-iin uurchlult: Server heregguy. Buh "API" ene utas dotor ajillana.
-// Hereglegch AsyncStorage-d, nuuts ug hash-tai hadgalagdana. Live: ESPN (baihgui bol demo).
+// Hereglegch AsyncStorage-d, nuuts ug hash-tai hadgalagdana. Live: ESPN.
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { fetchGames } from './liveSports';
 
 const DB_KEY = 'playnex_local_db';
 let cache = null;
-const codes = {}; // verification code (DEMO: haruulna)
+const codes = {}; // verification code (SMS/email holbogdoogui tul delgetsend haruulna)
 
 // ---------- sha256 (zuvhun JS, nemelt san heregguy) ----------
 const K = [
@@ -118,17 +118,6 @@ const HIGHLIGHTS = [
   { id: 'h3', t: 'Man City 3 - 1 Arsenal', m: 'Premier League', d: '6:03', c: '#2E8A50' },
   { id: 'h4', t: 'PSG 2 - 0 Bayern Munich', m: 'Champions League', d: '6:45', c: '#B5446E' },
 ];
-// Jinhene live baihgui (internet alga / odoo togloom alga) uyd haruulah demo
-function demoMatches() {
-  const e = Math.floor((Date.now() - T0) / 5000);
-  const f = (t) => Math.min(90, t + e);
-  return [
-    { id: 'm1', sp: 'Football', lg: 'La Liga', h: 'Real Madrid', a: 'Barcelona', hs: 2, as: 1, t: f(68), live: true },
-    { id: 'm2', sp: 'Football', lg: 'Premier League', h: 'Man City', a: 'Arsenal', hs: 1, as: 0, t: f(32), live: true },
-    { id: 'm3', sp: 'Basketball', lg: 'NBA', h: 'Lakers', a: 'Celtics', hs: 78 + Math.floor(e / 3) * 2, as: 72 + Math.floor(e / 4) * 2, q: 'Q3', live: true },
-    { id: 'm4', sp: 'Football', lg: 'Champions League', h: 'PSG', a: 'Bayern', hs: 0, as: 0, t: f(18), live: true },
-  ];
-}
 const SP = { football: 'Football', basketball: 'Basketball' };
 async function liveMatches() {
   try {
@@ -140,7 +129,7 @@ async function liveMatches() {
         hs: Number(x.home.score) || 0, as: Number(x.away.score) || 0, t: parseInt(x.clock, 10) || 0, q: x.detail, live: true,
       }));
   } catch (e) {}
-  return demoMatches();
+  return [];
 }
 
 // ---------- Router (server.js-iin ijil endpoint-uud) ----------
@@ -168,7 +157,7 @@ export async function handle(method, path, body = {}, token = null) {
     if (!db.users[id]) throw new HttpErr(404, 'Ene email/dugaaraar burtgeltei hereglegch oldsongui.');
     const code = String(100000 + Math.floor(Math.random() * 900000));
     codes[id] = { code, exp: Date.now() + 5 * 60 * 1000, tries: 0 };
-    return { ok: true, demoCode: code };
+    return { ok: true, shownCode: code };
   }
   if (method === 'POST' && path === '/api/auth/verify') {
     const id = norm(b.id);

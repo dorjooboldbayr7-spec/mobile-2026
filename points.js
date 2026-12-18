@@ -95,7 +95,7 @@ export async function unlockLive(uid, gameId, price = LIVE_PRICE) {
   return r;
 }
 
-// ---- Point Shop: point hudaldaj avah (DEMO tulbur) ----
+// ---- Point Shop: point hudaldaj avah (jinhene mungu tatahgui) ----
 export const PACKS = [
   { id: 'p100', pts: 100, bonus: 0, price: 1900 },
   { id: 'p300', pts: 300, bonus: 30, price: 4900 },
@@ -138,4 +138,19 @@ export async function claimDaily(uid) {
     await AsyncStorage.setItem(D(uid), today());
   } catch (e) {}
   return addPoints(uid, DAILY_BONUS);
+}
+
+// Apps-iin huraamj: bootsoond hojigdson onoo end tsugluulna (buh hereglegchiin niit)
+const HOUSE = 'playnex_house';
+export async function getHouse() {
+  try {
+    return parseInt((await AsyncStorage.getItem(HOUSE)) || '0', 10) || 0;
+  } catch (e) {
+    return 0;
+  }
+}
+export async function addHouse(n) {
+  const v = (await getHouse()) + n;
+  await AsyncStorage.setItem(HOUSE, String(v)).catch(() => {});
+  return v;
 }

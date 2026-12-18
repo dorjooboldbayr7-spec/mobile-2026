@@ -118,7 +118,7 @@ function readToken(req) {
   return db.users[d.sub] || null;
 }
 
-// Verification code (DEMO: code-iig response-d butsaana. Jinhene email/SMS ilgeeh heseg end orno)
+// Verification code (SMS/email holbogdoogui tul code-iig response-d butsaana. Jinhene email/SMS ilgeeh heseg end orno)
 const codes = {};
 const hashPw = (pw, salt) => crypto.scryptSync(pw, salt, 32).toString('hex');
 const publicUser = (u) => ({ id: u.id, name: u.name, createdAt: u.createdAt, favoritesCount: u.favorites.length });
@@ -173,8 +173,8 @@ const server = http.createServer(async (req, res) => {
       if (!db.users[id]) return send(404, { error: 'Ene email/dugaaraar burtgeltei hereglegch oldsongui.' });
       const code = String(crypto.randomInt(100000, 1000000));
       codes[id] = { code, exp: Date.now() + 5 * 60 * 1000, tries: 0 };
-      console.log('   [DEMO] verification code for ' + id + ': ' + code);
-      return send(200, { ok: true, demoCode: code });
+      console.log('   [CODE] verification code for ' + id + ': ' + code);
+      return send(200, { ok: true, shownCode: code });
     }
     if (req.method === 'POST' && p === '/api/auth/verify') {
       const b = await body(req);

@@ -2,16 +2,32 @@
 import { createAudioPlayer, setAudioModeAsync } from 'expo-audio';
 
 const SRC = {
-  whistle: require('./assets/sfx/whistle.wav'),
+  // ElevenLabs sound effects (el_*), urt shuugaantai ni hevleer
+  whistle: require('./assets/sfx/el_whistle.mp3'),
   whistleEnd: require('./assets/sfx/whistle_end.wav'),
-  kick: require('./assets/sfx/kick.wav'),
-  kickHard: require('./assets/sfx/kick_hard.wav'),
-  crowd: require('./assets/sfx/crowd.wav'),
-  cheer: require('./assets/sfx/cheer.wav'),
-  ooh: require('./assets/sfx/ooh.wav'),
+  kick: require('./assets/sfx/el_kick.mp3'),
+  kickHard: require('./assets/sfx/el_kick.mp3'),
+  crowd: require('./assets/sfx/el_crowd.mp3'),
+  cheer: require('./assets/sfx/el_cheer.mp3'),
+  ooh: require('./assets/sfx/el_ooh.mp3'),
+};
+
+// Tailbarlagchiin duu (ElevenLabs, "Nathaniel - Live Football Commentator")
+const VO = {
+  goal: require('./assets/sfx/vo_goal.mp3'),
+  save: require('./assets/sfx/vo_save.mp3'),
+  kickoff: require('./assets/sfx/vo_kickoff.mp3'),
+  post: require('./assets/sfx/vo_post.mp3'),
+  penalty: require('./assets/sfx/vo_penalty.mp3'),
+  yellow: require('./assets/sfx/vo_yellow.mp3'),
+  halftime: require('./assets/sfx/vo_halftime.mp3'),
+  fulltime: require('./assets/sfx/vo_fulltime.mp3'),
 };
 
 let players = {};
+let voices = {};
+let current = null; // odoo yarij baigaa tailbar
+let busyUntil = 0;
 let ready = false;
 
 export function sfxInit() {
@@ -22,6 +38,9 @@ export function sfxInit() {
       players[k] = createAudioPlayer(SRC[k]);
     });
     players.crowd.loop = true;
+    Object.keys(VO).forEach((k) => {
+      voices[k] = createAudioPlayer(VO[k]);
+    });
     ready = true;
   } catch (e) {
     ready = false;
@@ -35,6 +54,22 @@ export function play(name, volume = 1) {
     p.volume = volume;
     p.seekTo(0);
     p.play();
+  } catch (e) {}
+}
+
+// Tailbarlagch: neg zereg neg l mor yarina. Chuhal (force) bol omnohiig taslana
+export function voice(name, { force = false, volume = 1 } = {}) {
+  const p = voices[name];
+  if (!p) return;
+  const now = Date.now();
+  if (!force && now < busyUntil) return;
+  try {
+    if (current && current !== p) current.pause();
+    p.volume = volume;
+    p.seekTo(0);
+    p.play();
+    current = p;
+    busyUntil = now + 2600;
   } catch (e) {}
 }
 
@@ -55,6 +90,15 @@ export function sfxStop() {
       p.remove();
     } catch (e) {}
   });
+  Object.values(voices).forEach((p) => {
+    try {
+      p.pause();
+      p.remove();
+    } catch (e) {}
+  });
   players = {};
+  voices = {};
+  current = null;
+  busyUntil = 0;
   ready = false;
 }

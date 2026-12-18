@@ -22,7 +22,7 @@ export async function register({ name, id, password }) {
 export async function sendCode(id) {
   try {
     const r = await api.apiSendCode(id);
-    return { demoCode: r.demoCode };
+    return { shownCode: r.shownCode };
   } catch (e) {
     return { error: e.message };
   }
@@ -78,4 +78,4 @@ export async function logout() {
   try {
     await AsyncStorage.removeItem(TOKEN);
   } catch (e) {}
-}
+}

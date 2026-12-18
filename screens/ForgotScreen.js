@@ -16,7 +16,7 @@ export default function ForgotScreen({ onBack, onNext }) {
     const c = await sendCode(id);
     setLoading(false);
     if (c.error) return setErr(c.error);
-    onNext(id, c.demoCode);
+    onNext(id, c.shownCode);
   };
 
   return (
@@ -34,4 +34,4 @@ export default function ForgotScreen({ onBack, onNext }) {
       <Btn title="Send code" onPress={go} loading={loading} />
     </Shell>
   );
-}
+}

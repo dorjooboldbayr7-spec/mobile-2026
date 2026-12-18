@@ -1,3 +1,7 @@
+// theme.js-iig HAMGIIN TURUUND achaalna: StyleSheet-uudiig burtgej, bagiin ongoor budna
+import './theme';
+// Hel: buh delgetsiin bichveriig orchuulna (theme-iin daraa, App-aas omno)
+import './i18nPatch';
 import { registerRootComponent } from 'expo';
 
 import App from './App';

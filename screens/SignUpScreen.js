@@ -29,7 +29,7 @@ export default function SignUpScreen({ onBack, onNext, onSignIn }) {
     const c = await sendCode(id);
     setLoading(false);
     if (c.error) return setErr(c.error);
-    onNext(id, c.demoCode);
+    onNext(id, c.shownCode);
   };
 
   return (
@@ -55,4 +55,4 @@ export default function SignUpScreen({ onBack, onNext, onSignIn }) {
       </Text>
     </Shell>
   );
-}
+}

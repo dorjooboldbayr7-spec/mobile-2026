@@ -3,13 +3,14 @@ import React, { useState, useEffect } from 'react';
 import { View, Text, TouchableOpacity, ScrollView, StyleSheet, Alert } from 'react-native';
 import { LinearGradient } from 'expo-linear-gradient';
 import { Ionicons } from '@expo/vector-icons';
-import { colors } from '../theme';
+import { colors, mix } from '../theme';
+import { t as tx } from '../i18n';
 import QuizScreen from './QuizScreen';
 import ThreePointScreen from './ThreePointScreen';
 import StreetFootballScreen from './StreetFootballScreen';
-import FreeKickScreen from './FreeKickScreen';
-import { PenaltyKing, TriviaBattle } from './DuelScreens';
 import TicketScreen from './TicketScreen';
+import BetScreen from './BetScreen';
+import SportIntro from '../components/SportIntro';
 import PointShopScreen from './PointShopScreen';
 import { MissionsCard } from '../components/ProgressUI';
 import GameCard from '../components/GameCard';
@@ -18,10 +19,9 @@ import { ActivityIndicator, Modal } from 'react-native';
 import { getWallet } from '../points';
 
 const GAMES = [
-  { key: '3pt', title: '3-Point Contest', sub: 'Curry, Durant, Kobe, LeBron · 2K shot meter, money ball', icon: 'basketball', colors: ['#F2994A', '#B5441F'], tag: 'NBA', pts: 'up to +100 pts' },
-  { key: 'football', title: 'Ultimate 3v3', sub: 'Messi, Ronaldo, Mbappé... 3-aa songo · FIFA dureem', icon: 'football', colors: ['#2BD47D', '#147A48'], tag: 'FOOTBALL', pts: '+40 pts / win' },
-  { key: 'freekick', title: 'Free Kick Challenge', sub: 'Huruugaa guilgej muruulj tsohi · hanyg dav', icon: 'flash', colors: ['#F2B01E', '#B5701F'], tag: 'SKILL', pts: '+10 pts / onoo' },
-  { key: 'quiz', title: 'Sports Quiz', sub: 'NBA, hulbumbug, NFL... asuult hariult', icon: 'help-circle', colors: ['#7B6CFF', '#3B2FB0'], tag: 'QUIZ', pts: '+10 pts / asuult' },
+  { key: '3pt', title: '3-Point Contest', sub: 'games.3pt.sub', icon: 'basketball', colors: ['#F2994A', '#B5441F'], tag: 'NBA', pts: 'games.3pt.pts' },
+  { key: 'football', title: 'Ultimate 3v3', sub: 'games.fb.sub', icon: 'football', colors: ['#2BD47D', '#147A48'], tag: 'FOOTBALL', pts: 'games.fb.pts' },
+  { key: 'quiz', title: 'Sports Quiz', sub: 'games.quiz.sub', icon: 'help-circle', colors: ['#7B6CFF', '#3B2FB0'], tag: 'QUIZ', pts: 'games.quiz.pts' },
 ];
 
 export default function GamesScreen({ uid, favSports = [], onHome }) {
@@ -30,12 +30,18 @@ export default function GamesScreen({ uid, favSports = [], onHome }) {
   const [tixGame, setTixGame] = useState(null);
   const [points, setPoints] = useState(0);
   const [shop, setShop] = useState(false);
+  const [intro, setIntro] = useState(null); // togloom ehlehiin kick-off animation
 
   useEffect(() => {
     getWallet(uid).then((w) => setPoints(w.points));
   }, [uid, view]);
 
-  const open = (g) => setView(g.key);
+  const open = (g) => setIntro(g);
+  const introDone = () => {
+    const k = intro && intro.key;
+    setIntro(null);
+    if (k) setView(k);
+  };
 
   // Arena tasalbar: ehleegui (udahgui) togloltuud
   const openTickets = () => {
@@ -51,9 +57,9 @@ export default function GamesScreen({ uid, favSports = [], onHome }) {
       <View style={{ flex: 1 }}>
         <ScrollView contentContainerStyle={{ padding: 20, paddingBottom: 30 }}>
           <TouchableOpacity onPress={() => setView(null)} style={s.back}><Ionicons name="arrow-back" size={22} color="#fff" /></TouchableOpacity>
-          <Text style={s.title}>Arena Tickets</Text>
-          <Text style={s.sub}>Togloltoo songood arena-d suudlaa songono · 360-aar harj shuud hudaldaj avna</Text>
-          {!upcoming ? <ActivityIndicator color="#fff" style={{ marginTop: 30 }} /> : upcoming.length === 0 ? <Text style={s.sub}>Udahgui boloh togloom alga.</Text> : upcoming.map((g) => <GameCard key={g.id} g={g} onPress={() => setTixGame(g)} />)}
+          <Text style={s.title}>{tx('games.tickets')}</Text>
+          <Text style={s.sub}>{tx('games.ticketsPick')}</Text>
+          {!upcoming ? <ActivityIndicator color="#fff" style={{ marginTop: 30 }} /> : upcoming.length === 0 ? <Text style={s.sub}>{tx('games.noUpcoming')}</Text> : upcoming.map((g) => <GameCard key={g.id} g={g} onPress={() => setTixGame(g)} />)}
         </ScrollView>
         <Modal visible={!!tixGame} animationType="slide" onRequestClose={() => setTixGame(null)}>
           {tixGame && <TicketScreen game={tixGame} uid={uid} onBack={() => { setTixGame(null); getWallet(uid).then((w) => setPoints(w.points)); }} onDone={() => { setTixGame(null); setView(null); if (onHome) onHome(); }} />}
@@ -61,26 +67,28 @@ export default function GamesScreen({ uid, favSports = [], onHome }) {
       </View>
     );
 
-  if (view === 'freekick') return <FreeKickScreen uid={uid} onBack={() => setView(null)} onPoints={setPoints} />;
-  if (view === 'penking') return <PenaltyKing onBack={() => setView(null)} />;
-  if (view === 'trivia') return <TriviaBattle onBack={() => setView(null)} />;
   if (view === 'football') return <StreetFootballScreen uid={uid} onBack={() => setView(null)} onPoints={setPoints} />;
   if (view === '3pt') return <ThreePointScreen uid={uid} onBack={() => setView(null)} onPoints={setPoints} />;
+  if (view === 'bet') return <BetScreen uid={uid} favSports={favSports} onBack={() => setView(null)} onPoints={setPoints} />;
   if (view === 'quiz') return <QuizScreen uid={uid} favSports={favSports} onBack={() => setView(null)} onPoints={setPoints} />;
 
   return (
+    <View style={{ flex: 1 }}>
+    <Modal visible={!!intro} transparent animationType="none" statusBarTranslucent onRequestClose={introDone}>
+      {!!intro && <SportIntro game={intro} onDone={introDone} />}
+    </Modal>
     <ScrollView contentContainerStyle={{ padding: 20, paddingBottom: 30 }} showsVerticalScrollIndicator={false}>
-      <Text style={s.title}>Games</Text>
-      <Text style={s.sub}>Togloj point tsugluul · point-oor LIVE uzne</Text>
+      <Text style={s.title}>{tx('games.title')}</Text>
+      <Text style={s.sub}>{tx('games.sub')}</Text>
 
       <TouchableOpacity activeOpacity={0.9} onPress={() => setShop(true)}>
-      <LinearGradient colors={['#4B4BE0', '#2A2A9E']} start={{ x: 0, y: 0 }} end={{ x: 1, y: 1 }} style={s.wallet}>
+      <LinearGradient colors={[colors.primary, mix(colors.primary, '#000000', 0.45)]} start={{ x: 0, y: 0 }} end={{ x: 1, y: 1 }} style={s.wallet}>
         <View style={s.coin}><Ionicons name="trophy" size={26} color="#F2B01E" /></View>
         <View style={{ flex: 1, marginLeft: 14 }}>
-          <Text style={s.walletL}>My points</Text>
+          <Text style={s.walletL}>{tx('games.myPoints')}</Text>
           <Text style={s.walletV}>{points.toLocaleString()} pts</Text>
         </View>
-        <View style={s.getPts}><Ionicons name="add" size={16} color="#05071A" /><Text style={s.getPtsT}>Get points</Text></View>
+        <View style={s.getPts}><Ionicons name="add" size={16} color="#05071A" /><Text style={s.getPtsT}>{tx('profile.getPoints')}</Text></View>
       </LinearGradient>
       </TouchableOpacity>
       <Modal visible={shop} animationType="slide" onRequestClose={() => setShop(false)}>
@@ -88,50 +96,47 @@ export default function GamesScreen({ uid, favSports = [], onHome }) {
       </Modal>
       <MissionsCard uid={uid} onPoints={setPoints} refresh={String(view) + points} />
 
-      <TouchableOpacity activeOpacity={0.9} onPress={openTickets} style={{ marginTop: 14 }}>
-        <LinearGradient colors={['#F2B01E', '#B5791F']} start={{ x: 0, y: 0 }} end={{ x: 1, y: 1 }} style={s.tix}>
-          <Ionicons name="ticket" size={30} color="#05071A" />
+      {/* Bootsoo: ali bag hojih ve */}
+      <TouchableOpacity activeOpacity={0.9} onPress={() => setView('bet')} style={{ marginTop: 14 }}>
+        <LinearGradient colors={['#2BD47D', '#147A48']} start={{ x: 0, y: 0 }} end={{ x: 1, y: 1 }} style={s.tix}>
+          <Ionicons name="trophy" size={30} color="#05071A" />
           <View style={{ flex: 1, marginLeft: 12 }}>
-            <Text style={s.tixT}>Arena Tickets</Text>
-            <Text style={s.tixS}>Arena-d suudlaa 360-aar harj hudaldaj av</Text>
+            <Text style={s.tixT}>Who will win?</Text>
+            <Text style={s.tixS}>Bet 50 pts on the winner · win 200 pts</Text>
           </View>
           <Ionicons name="chevron-forward" size={22} color="#05071A" />
         </LinearGradient>
       </TouchableOpacity>
 
-      <Text style={s.h2}>Play & earn</Text>
+      <TouchableOpacity activeOpacity={0.9} onPress={openTickets} style={{ marginTop: 14 }}>
+        <LinearGradient colors={['#F2B01E', '#B5791F']} start={{ x: 0, y: 0 }} end={{ x: 1, y: 1 }} style={s.tix}>
+          <Ionicons name="ticket" size={30} color="#05071A" />
+          <View style={{ flex: 1, marginLeft: 12 }}>
+            <Text style={s.tixT}>{tx('games.tickets')}</Text>
+            <Text style={s.tixS}>{tx('games.ticketsSub')}</Text>
+          </View>
+          <Ionicons name="chevron-forward" size={22} color="#05071A" />
+        </LinearGradient>
+      </TouchableOpacity>
+
+      <Text style={s.h2}>{tx('games.playEarn')}</Text>
       {GAMES.map((g) => (
         <TouchableOpacity key={g.key} activeOpacity={0.9} onPress={() => open(g)} style={{ marginBottom: 14 }}>
           <LinearGradient colors={g.colors} start={{ x: 0, y: 0 }} end={{ x: 1, y: 1 }} style={s.card}>
             <Ionicons name={g.icon} size={120} color="rgba(255,255,255,0.15)" style={s.bgIcon} />
             <View style={s.tag}><Text style={s.tagT}>{g.tag}</Text></View>
             <Text style={s.cardT}>{g.title}</Text>
-            <Text style={s.cardS}>{g.sub}</Text>
+            <Text style={s.cardS}>{tx(g.sub)}</Text>
             <View style={s.row}>
-              <View style={s.pts}><Ionicons name="trophy" size={13} color="#F2B01E" /><Text style={s.ptsT}>{g.pts}</Text></View>
-              <View style={s.play}><Text style={s.playT}>Play</Text><Ionicons name="play" size={14} color="#0B0F2E" /></View>
+              <View style={s.pts}><Ionicons name="trophy" size={13} color="#F2B01E" /><Text style={s.ptsT}>{tx(g.pts)}</Text></View>
+              <View style={s.play}><Text style={s.playT}>{tx('games.play')}</Text><Ionicons name="play" size={14} color="#0B0F2E" /></View>
             </View>
           </LinearGradient>
         </TouchableOpacity>
       ))}
 
-      <Text style={s.h2}>2 players · 1 phone</Text>
-      <View style={{ flexDirection: 'row', gap: 10 }}>
-        {[
-          ['penking', 'Penalty King', 'Eeljilj torguuli', 'football', ['#2F6BFF', '#E8344E']],
-          ['trivia', 'Trivia Battle', 'Hen ni hurdan ve', 'flash', ['#7B6CFF', '#2BD47D']],
-        ].map(([k, t, sub, ic, cl]) => (
-          <TouchableOpacity key={k} activeOpacity={0.9} onPress={() => setView(k)} style={{ flex: 1 }}>
-            <LinearGradient colors={cl} start={{ x: 0, y: 0 }} end={{ x: 1, y: 1 }} style={s.duo}>
-              <Ionicons name={ic} size={26} color="#fff" />
-              <Text style={s.duoT}>{t}</Text>
-              <Text style={s.duoS}>{sub}</Text>
-              <View style={s.vsTag}><Ionicons name="people" size={12} color="#fff" /><Text style={s.vsTagT}>2P</Text></View>
-            </LinearGradient>
-          </TouchableOpacity>
-        ))}
-      </View>
     </ScrollView>
+    </View>
   );
 }
 

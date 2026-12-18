@@ -9,6 +9,7 @@ import LiveScreen from './LiveScreen';
 import GameScreen from './GameScreen';
 import HighlightsScreen from './HighlightsScreen';
 import GamesScreen from './GamesScreen';
+import TabBar from '../components/TabBar';
 import * as api from '../api';
 import { fbSetFavorite, fbUploadAvatar } from '../fb';
 import { SPORTS, fetchGames, fetchHighlights, fetchClip, hasTeam } from '../liveSports';
@@ -17,16 +18,19 @@ import { TicketCard } from './TicketScreen';
 import { getTickets, getWallet } from '../points';
 import PointShopScreen from './PointShopScreen';
 import { LevelBadges, PredictionsList } from '../components/ProgressUI';
-import { colors, applyAccent, DEFAULT_PRIMARY } from '../theme';
+import { colors, applyTheme, themeColorFor, loadThemeKey, saveThemeKey, DEFAULT_PRIMARY } from '../theme';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { LinearGradient as Glow } from 'expo-linear-gradient';
+import { t as tx, getLang, setLang } from '../i18n';
+
+let lastTab = 'home'; // hel solihod odoo baigaa tab-aa hadgalna
 
 const TABS = [
-  ['home', 'Home', 'home'],
-  ['live', 'Live', 'radio'],
-  ['highlights', 'Highlights', 'play-circle'],
-  ['games', 'Games', 'game-controller'],
-  ['profile', 'Profile', 'person'],
+  ['home', 'tab.home', 'home'],
+  ['live', 'tab.live', 'radio'],
+  ['highlights', 'tab.highlights', 'play-circle'],
+  ['games', 'tab.games', 'game-controller'],
+  ['profile', 'tab.profile', 'person'],
 ];
 
 export default function HomeScreen({ user, prefs, onLogout, onEditPrefs }) {
@@ -37,23 +41,30 @@ export default function HomeScreen({ user, prefs, onLogout, onEditPrefs }) {
   const favKey = favSports.join(',');
   const keyOf = (k) => (k === 'foryou' ? favSports : k);
   const chipList = [
-    { key: 'foryou', label: 'For You', icon: 'star' },
+    { key: 'foryou', label: tx('home.forYou'), icon: 'star' },
     ...SPORTS.filter((x) => favSports.includes(x.key)),
-    { key: 'all', label: 'All sports', icon: 'apps' },
+    { key: 'all', label: tx('home.allSports'), icon: 'apps' },
     ...SPORTS.filter((x) => x.key !== 'all' && !favSports.includes(x.key)),
   ];
 
-  const [tab, setTab] = useState('home');
+  const [tab, setTabRaw] = useState(lastTab);
+  const setTab = (k) => {
+    lastTab = k;
+    setTabRaw(k);
+  };
   // Durtai bagiin ongo (Team theme)
   const [themeKey, setThemeKey] = useState(null); // 'default' | team.key
   useEffect(() => {
-    AsyncStorage.getItem('playnex_theme').then((v) => setThemeKey(v || 'auto')).catch(() => setThemeKey('auto'));
+    loadThemeKey().then(setThemeKey);
   }, []);
   const themeTeam = themeKey === 'default' ? null : favTeams.find((t) => t.key === themeKey && t.color) || (themeKey === 'auto' || !themeKey ? favTeams.find((t) => t.color) : null);
-  const accent = applyAccent(themeTeam ? themeTeam.color : DEFAULT_PRIMARY);
+  // Ongiig App.js ehleed tavisan; end zovhon unshina (render-iin ued solihgui)
+  const accent = colors.primary;
   const pickTheme = (k) => {
     setThemeKey(k);
-    AsyncStorage.setItem('playnex_theme', k).catch(() => {});
+    saveThemeKey(k);
+    // Buh apps-iin undsen ongiig solino -> App.js dahin zurna
+    applyTheme(themeColorFor(k, favTeams));
   };
   const [myPts, setMyPts] = useState(0);
   const [shop, setShop] = useState(false);
@@ -76,7 +87,7 @@ export default function HomeScreen({ user, prefs, onLogout, onEditPrefs }) {
   const handle = useCallback(
     (e) => {
       if (e && e.status === 401) onLogout();
-      else setErr(e && e.message ? e.message : 'Aldaa garlaa');
+      else setErr(e && e.message ? e.message : tx('common.error'));
     },
     [onLogout]
   );
@@ -133,7 +144,7 @@ export default function HomeScreen({ user, prefs, onLogout, onEditPrefs }) {
       if (key === 'foryou') setMine(g);
       setGErr('');
     } catch (e) {
-      if (my === seq.current) setGErr(e.message || 'Aldaa garlaa');
+      if (my === seq.current) setGErr(e.message || tx('common.error'));
     }
     if (my === seq.current) {
       setGLoading(false);
@@ -171,7 +182,7 @@ export default function HomeScreen({ user, prefs, onLogout, onEditPrefs }) {
   // Storage: profile zurag
   const pickPhoto = async () => {
     const perm = await ImagePicker.requestMediaLibraryPermissionsAsync();
-    if (!perm.granted) return setErr('Zurgiin erh ugugdsungui');
+    if (!perm.granted) return setErr(tx('profile.photoDenied'));
     const res = await ImagePicker.launchImageLibraryAsync({ mediaTypes: ['images'], quality: 0.6, allowsEditing: true, aspect: [1, 1] });
     if (res.canceled) return;
     const uri = res.assets[0].uri;
@@ -217,7 +228,7 @@ export default function HomeScreen({ user, prefs, onLogout, onEditPrefs }) {
           <Text style={s.h2}>{title}</Text>
           {more && (
             <TouchableOpacity style={{ marginLeft: 'auto' }} onPress={() => setTab('live')}>
-              <Text style={s.seeAll}>See all</Text>
+              <Text style={s.seeAll}>{tx('home.seeAll')}</Text>
             </TouchableOpacity>
           )}
         </View>
@@ -240,8 +251,8 @@ export default function HomeScreen({ user, prefs, onLogout, onEditPrefs }) {
         </TouchableOpacity>
       </View>
 
-      <Text style={s.hi}>Hi, {first}</Text>
-      <Text style={s.sub}>{liveAll.length ? liveAll.length + ' games live right now' : 'Live sports. Anytime. Anywhere.'}</Text>
+      <Text style={s.hi}>{tx('home.hi', { name: first })}</Text>
+      <Text style={s.sub}>{liveAll.length ? tx('home.liveNow', { n: liveAll.length }) : tx('home.tagline')}</Text>
 
       {/* Tany baguud (NBA app-iin story shig) */}
       {stories.length > 0 && (
@@ -264,7 +275,7 @@ export default function HomeScreen({ user, prefs, onLogout, onEditPrefs }) {
           })}
           <TouchableOpacity style={s.story} onPress={onEditPrefs}>
             <View style={[s.ring, { borderColor: colors.border, borderStyle: 'dashed' }]}><Ionicons name="add" size={28} color={colors.muted} /></View>
-            <Text style={s.storyT}>Edit</Text>
+            <Text style={s.storyT}>{tx('home.edit')}</Text>
           </TouchableOpacity>
         </ScrollView>
       )}
@@ -290,7 +301,7 @@ export default function HomeScreen({ user, prefs, onLogout, onEditPrefs }) {
           {feat ? (
             <FeaturedCard g={feat} starred={favs.includes(feat.id)} onStar={() => toggle(feat.id)} onPress={() => setGame(feat)} />
           ) : (
-            <Text style={s.none}>Ene sportoor odoo togloom alga.</Text>
+            <Text style={s.none}>{tx('home.noGames')}</Text>
           )}
 
           <Section title="Your teams" list={yours} />
@@ -300,9 +311,9 @@ export default function HomeScreen({ user, prefs, onLogout, onEditPrefs }) {
           {hl.length > 0 && (
             <>
               <View style={s.secHead}>
-                <Text style={s.h2}>Top Highlights</Text>
+                <Text style={s.h2}>{tx('home.topHighlights')}</Text>
                 <TouchableOpacity style={{ marginLeft: 'auto' }} onPress={() => setTab('highlights')}>
-                  <Text style={s.seeAll}>See all</Text>
+                  <Text style={s.seeAll}>{tx('home.seeAll')}</Text>
                 </TouchableOpacity>
               </View>
               <ScrollView horizontal showsHorizontalScrollIndicator={false} style={{ marginHorizontal: -20 }} contentContainerStyle={{ paddingHorizontal: 20, gap: 12 }}>
@@ -320,7 +331,7 @@ export default function HomeScreen({ user, prefs, onLogout, onEditPrefs }) {
   // ---------- Profile tab ----------
   const profileTab = (
     <ScrollView contentContainerStyle={s.pad}>
-      <Text style={s.pageT}>Profile</Text>
+      <Text style={s.pageT}>{tx('profile.title')}</Text>
       <View style={s.profCard}>
         <TouchableOpacity onPress={pickPhoto} activeOpacity={0.8}>
           <Avatar size={92} />
@@ -331,11 +342,11 @@ export default function HomeScreen({ user, prefs, onLogout, onEditPrefs }) {
         <View style={s.stats}>
           <View style={s.stat}>
             <Text style={s.statN}>{favs.length}</Text>
-            <Text style={s.statL}>Favorites</Text>
+            <Text style={s.statL}>{tx('profile.favorites')}</Text>
           </View>
           <View style={[s.stat, { borderLeftWidth: 1, borderColor: colors.border }]}>
             <Text style={s.statN}>{me && me.createdAt ? new Date(me.createdAt).getFullYear() : '-'}</Text>
-            <Text style={s.statL}>Member since</Text>
+            <Text style={s.statL}>{tx('profile.memberSince')}</Text>
           </View>
         </View>
       </View>
@@ -347,9 +358,9 @@ export default function HomeScreen({ user, prefs, onLogout, onEditPrefs }) {
         <Ionicons name="trophy" size={26} color="#F2B01E" />
         <View style={{ flex: 1, marginLeft: 12 }}>
           <Text style={s.ptsV}>{myPts.toLocaleString()} pts</Text>
-          <Text style={s.ptsS}>Togloom toglozh esvel hudaldaj avna · LIVE uzne</Text>
+          <Text style={s.ptsS}>{tx('profile.pointsSub')}</Text>
         </View>
-        <View style={s.ptsBtn}><Text style={s.ptsBtnT}>Get points</Text></View>
+        <View style={s.ptsBtn}><Text style={s.ptsBtnT}>{tx('profile.getPoints')}</Text></View>
       </TouchableOpacity>
       <Modal visible={shop} animationType="slide" onRequestClose={() => setShop(false)}>
         <PointShopScreen uid={(me && me.id) || (user && user.id) || 'guest'} onBack={() => setShop(false)} onChange={setMyPts} onPlayGames={() => { setShop(false); setTab('games'); }} />
@@ -357,17 +368,30 @@ export default function HomeScreen({ user, prefs, onLogout, onEditPrefs }) {
 
       <LevelBadges uid={(me && me.id) || (user && user.id) || 'guest'} refresh={tab + myPts} />
 
-      <Text style={[s.h2, { marginBottom: 10 }]}>My predictions</Text>
+      <Text style={[s.h2, { marginBottom: 10 }]}>{tx('profile.predictions')}</Text>
       <PredictionsList uid={(me && me.id) || (user && user.id) || 'guest'} onPoints={setMyPts} />
 
-      <Text style={[s.h2, { marginBottom: 10 }]}>My tickets</Text>
+      <Text style={[s.h2, { marginBottom: 10 }]}>{tx('profile.tickets')}</Text>
       {tickets.length === 0 ? (
-        <Text style={[s.none, { textAlign: 'left', marginVertical: 0, marginBottom: 12 }]}>Tasalbar alga. Togloltiin huudas esvel Games → Arena Tickets-ees avna.</Text>
+        <Text style={[s.none, { textAlign: 'left', marginVertical: 0, marginBottom: 12 }]}>{tx('profile.noTickets')}</Text>
       ) : (
         tickets.map((t) => <TicketCard key={t.id} t={t} small />)
       )}
 
-      <Text style={[s.h2, { marginBottom: 10 }]}>App color</Text>
+      <Text style={[s.h2, { marginBottom: 10 }]}>{tx('profile.language')}</Text>
+      <View style={{ flexDirection: 'row', gap: 8, marginBottom: 18 }}>
+        {[['en', 'English'], ['mn', 'Монгол']].map(([k, lbl]) => {
+          const on = getLang() === k;
+          return (
+            <TouchableOpacity key={k} onPress={() => setLang(k)} style={[s.themeChip, { flex: 1, justifyContent: 'center' }, on && { borderColor: colors.primary, backgroundColor: colors.primary + '22' }]}>
+              <Text style={[s.themeT, { maxWidth: 140 }]}>{lbl}</Text>
+              {on && <Ionicons name="checkmark" size={14} color="#fff" />}
+            </TouchableOpacity>
+          );
+        })}
+      </View>
+
+      <Text style={[s.h2, { marginBottom: 10 }]}>{tx('profile.appColor')}</Text>
       <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8, marginBottom: 6 }}>
         {[{ key: 'default', name: 'Playnex', color: DEFAULT_PRIMARY }, ...favTeams.filter((t) => t.color)].map((t) => {
           const on = (themeKey === 'default' && t.key === 'default') || (themeTeam && themeTeam.key === t.key);
@@ -380,11 +404,11 @@ export default function HomeScreen({ user, prefs, onLogout, onEditPrefs }) {
           );
         })}
       </View>
-      {favTeams.length > 0 && !favTeams.some((t) => t.color) && <Text style={[s.none, { textAlign: 'left', marginVertical: 0, marginBottom: 12 }]}>Bagiin ongo alga: durtai bagaa dahin songono uu.</Text>}
+      {favTeams.length > 0 && !favTeams.some((t) => t.color) && <Text style={[s.none, { textAlign: 'left', marginVertical: 0, marginBottom: 12 }]}>{tx('profile.noTeamColor')}</Text>}
 
-      <Text style={[s.h2, { marginBottom: 10 }]}>My teams</Text>
+      <Text style={[s.h2, { marginBottom: 10 }]}>{tx('profile.myTeams')}</Text>
       {favTeams.length === 0 ? (
-        <Text style={[s.none, { textAlign: 'left', marginVertical: 0, marginBottom: 12 }]}>Bag songoogui baina</Text>
+        <Text style={[s.none, { textAlign: 'left', marginVertical: 0, marginBottom: 12 }]}>{tx('profile.noTeams')}</Text>
       ) : (
         <View style={s.myTeams}>
           {favTeams.map((t) => (
@@ -398,17 +422,17 @@ export default function HomeScreen({ user, prefs, onLogout, onEditPrefs }) {
 
       <TouchableOpacity style={s.menu} onPress={onEditPrefs}>
         <Ionicons name="heart-outline" size={20} color="#fff" />
-        <Text style={s.menuT}>Favorite sports & teams</Text>
+        <Text style={s.menuT}>{tx('profile.favSports')}</Text>
         <Ionicons name="chevron-forward" size={18} color={colors.muted} />
       </TouchableOpacity>
       <TouchableOpacity style={s.menu} onPress={pickPhoto}>
         <Ionicons name="camera-outline" size={20} color="#fff" />
-        <Text style={s.menuT}>Change photo</Text>
+        <Text style={s.menuT}>{tx('profile.changePhoto')}</Text>
         <Ionicons name="chevron-forward" size={18} color={colors.muted} />
       </TouchableOpacity>
       <TouchableOpacity style={[s.menu, { borderColor: 'rgba(255,77,106,0.4)' }]} onPress={onLogout}>
         <Ionicons name="log-out-outline" size={20} color="#FF4D6A" />
-        <Text style={[s.menuT, { color: '#FF4D6A' }]}>Log out</Text>
+        <Text style={[s.menuT, { color: '#FF4D6A' }]}>{tx('profile.logout')}</Text>
       </TouchableOpacity>
     </ScrollView>
   );
@@ -417,7 +441,7 @@ export default function HomeScreen({ user, prefs, onLogout, onEditPrefs }) {
     <View style={s.soon}>
       <Ionicons name="construct-outline" size={40} color={colors.muted} />
       <Text style={[s.h2, { marginTop: 12 }]}>{t}</Text>
-      <Text style={{ color: colors.muted, marginTop: 4 }}>Udahgui nemegdene</Text>
+      <Text style={{ color: colors.muted, marginTop: 4 }}>{tx('common.soon')}</Text>
     </View>
   );
 
@@ -435,15 +459,7 @@ export default function HomeScreen({ user, prefs, onLogout, onEditPrefs }) {
       {tab !== 'highlights' && <Glow pointerEvents="none" colors={[accent + '55', accent + '14', 'transparent']} style={{ position: 'absolute', left: 0, right: 0, top: 0, height: 320 }} />}
       <View style={{ flex: 1 }}>{body}</View>
       <SafeAreaView edges={['bottom']} style={s.tabs}>
-        {TABS.map(([k, n, ic]) => {
-          const on = tab === k;
-          return (
-            <TouchableOpacity key={k} style={s.tab} onPress={() => setTab(k)}>
-              <Ionicons name={on ? ic : ic + '-outline'} size={22} color={on ? colors.primary : colors.muted} />
-              <Text style={{ color: on ? colors.primary : colors.muted, fontSize: 10, marginTop: 2, fontWeight: on ? '700' : '400' }}>{n}</Text>
-            </TouchableOpacity>
-          );
-        })}
+        <TabBar tabs={TABS.map(([k, n, ic]) => ({ k, label: tx(n), icon: ic }))} active={tab} onPress={setTab} />
       </SafeAreaView>
     </SafeAreaView>
   );

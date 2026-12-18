@@ -1,4 +1,4 @@
-// Arena tasalbar (DEMO): sektor -> 360 harah -> suudal -> tulbur (demo) -> tasalbar
+// Arena tasalbar: sektor -> 360 harah -> suudal -> tulbur (jinhene mungu tatahgui) -> tasalbar
 import React, { useState, useEffect, useMemo } from 'react';
 import { View, Text, TouchableOpacity, ScrollView, StyleSheet, Image, Modal, Animated, Easing, useWindowDimensions, ActivityIndicator } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
@@ -149,7 +149,7 @@ export default function TicketScreen({ game, venue: venue0, uid, onBack, onDone 
     setTimeout(() => setPay({ seats }), 380);
   };
 
-  // Tulbur (DEMO: jinhene mungu avahgui, 1.5 sec "shalgaad" amjilttai bolno)
+  // Tulbur (jinhene mungu avahgui, 1.5 sec "shalgaad" amjilttai bolno)
   const confirmPay = async () => {
     const seats = pay.seats;
     const total = tier.price * seats.length;
@@ -383,7 +383,7 @@ export default function TicketScreen({ game, venue: venue0, uid, onBack, onDone 
         )}
       </Modal>
 
-      {/* Tulbur tuluh (DEMO) */}
+      {/* Tulbur tuluh */}
       <Modal visible={!!pay && !!sec} animationType="slide" transparent onRequestClose={() => !paying && setPay(null)}>
         <View style={s.backdrop}>
           <TouchableOpacity style={{ flex: 1 }} disabled={paying} onPress={() => setPay(null)} />
@@ -418,7 +418,7 @@ export default function TicketScreen({ game, venue: venue0, uid, onBack, onDone 
               <TouchableOpacity disabled={paying} onPress={confirmPay} style={[s.payBtn, paying && { opacity: 0.8 }]}>
                 {paying ? <ActivityIndicator color="#fff" /> : <><Ionicons name="lock-closed" size={16} color="#fff" /><Text style={s.buyBtnT}>Pay {money(tier.price * pay.seats.length)}</Text></>}
               </TouchableOpacity>
-              <Text style={s.payNote}>Demo tulbur · jinhene mungu tatahgui</Text>
+              <Text style={s.payNote}>Jinhene mungu tatahgui</Text>
             </View>
           )}
         </View>
@@ -441,7 +441,7 @@ export function TicketCard({ t, small }) {
     <View style={[s.ticket, small && { marginBottom: 12 }]}>
       <LinearGradient colors={[t2.color, '#2A2A9E']} start={{ x: 0, y: 0 }} end={{ x: 1, y: 1 }} style={s.tTop}>
         <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' }}>
-          <Text style={s.tLeague}>{t.league} · DEMO TICKET</Text>
+          <Text style={s.tLeague}>{t.league} · PLAYNEX APP TICKET · NOT VALID FOR ENTRY</Text>
           <Ionicons name="ticket" size={18} color="#fff" />
         </View>
         <View style={{ flexDirection: 'row', alignItems: 'center', marginTop: 10, gap: 10 }}>
